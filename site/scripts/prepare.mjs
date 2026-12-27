@@ -85,8 +85,12 @@ for (const [id, folder] of source) {
   for (const kind of ["buildings", "bridges", "businesses", "models"]) if (existsSync(join(folder, kind))) for (const f of readdirSync(join(folder, kind)).filter((f) => f.endsWith(".json"))) { const x = json(join(folder, kind, f)); works[`${place.id}/${kind}/${f.slice(0, -5)}`] = { name: x.name, id: kind === "models" ? x.building : x.id ?? f, size: x.faces?.reduce((n, q) => n + q.length, 0) ?? x.sections?.length ?? 0 }; }
   const edits = { buildings: Object.fromEntries(read("buildings").map((b) => [b.id, b])), businesses: read("businesses") };
   const own = Object.keys(edits.buildings).length, raw = readFileSync(join(folder, "scene.json")), data = JSON.parse(raw.toString("utf8"));
+  // A park can have distant terrain without aerial imagery. Keep the relief
+  // but skip the missing texture in both the squares and the full scene.
+  const bare = data.beyond && !data.beyond.bare && !existsSync(join(folder, "beyond.webp"));
+  if (bare) data.beyond.bare = true;
   // Draw and drive on the same road in both the squares and the whole-map fallback.
-  const scene = shareDecks(id, data, flatten(place.center), spans, zeroOf(data.hills, place)) ? JSON.stringify(data) : raw;
+  const scene = shareDecks(id, data, flatten(place.center), spans, zeroOf(data.hills, place)) || bare ? JSON.stringify(data) : raw;
   if (scene !== raw) writeFileSync(join(target, "scene.json"), scene);
   const near = shaped.filter((s) => s.id !== id && s.buildings.length && touch(s, place)).flatMap((s) => s.buildings);
   if (near.length) {
