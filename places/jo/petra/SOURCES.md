@@ -2,6 +2,8 @@
 
 The original contribution recorded dimensions on 2026-12-27. The links below distinguish the published measurements from the choices in the generator. [UNESCO describes the park boundary](https://whc.unesco.org/en/list/326/). The mapped protected area is [OSM way 424506592](https://www.openstreetmap.org/way/424506592).
 
+The [tour center](https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=30.3299&lon=35.4413&zoom=10&accept-language=en) lies in Petra District, [Ma'an Governorate](https://en.wikipedia.org/wiki/Ma%27an_Governorate) (JO-MN). The wider protected area's label point falls in Aqaba Governorate. Use the district at the tour center for the regional label. Checked 2026-12-28.
+
 ## Rock-cut facades
 
 - [Treasury](https://www.openstreetmap.org/way/488848937) — [Visit Petra](https://visitpetra.jo/en/Location/2) gives 39.5 m for the height. [Art Destination Jordan](https://universes.art/en/art-destinations/jordan/petra/al-khazneh) gives a width of 25 m and rounds the height to 39 m. [Front](https://commons.wikimedia.org/wiki/File:Al_khazneh.jpg) and [detail](https://commons.wikimedia.org/wiki/File:Al_Khazneh_02.jpg).
