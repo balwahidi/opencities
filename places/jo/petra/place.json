@@ -69,7 +69,7 @@
     ],
     "facing": 235,
     "distance": 100,
-    "rise": 0.18,
+    "rise": 0.4,
     "lookUp": 14
   },
   "walk": {
@@ -121,91 +121,12 @@
     },
     {
       "id": "w115515462",
-      "name": "Royal Tombs",
-      "shape": [
-        {
-          "ends": [
-            [
-              30.3274374,
-              35.449227
-            ],
-            [
-              30.3276646,
-              35.449297
-            ]
-          ],
-          "width": 6,
-          "low": 453.9,
-          "high": 479.9
-        },
-        {
-          "ends": [
-            [
-              30.3279916,
-              35.4492462
-            ],
-            [
-              30.328086,
-              35.4492752
-            ]
-          ],
-          "width": 6,
-          "low": 448.5,
-          "high": 467.5
-        },
-        {
-          "ends": [
-            [
-              30.3284074,
-              35.4495082
-            ],
-            [
-              30.328648,
-              35.4495824
-            ]
-          ],
-          "width": 6,
-          "low": 444.9,
-          "high": 472.9
-        },
-        {
-          "ends": [
-            [
-              30.3288925,
-              35.4498477
-            ],
-            [
-              30.3293205,
-              35.4499797
-            ]
-          ],
-          "width": 6,
-          "low": 432.4,
-          "high": 478.4
-        }
-      ]
+      "name": "Royal Tombs"
     },
     {
       "id": "w41022807",
       "name": "The Theater",
       "wikidata": "Q55629697",
-      "shape": [
-        {
-          "ends": [
-            [
-              30.32512,
-              35.44691
-            ],
-            [
-              30.32447,
-              35.44699
-            ]
-          ],
-          "width": 48,
-          "low": 405,
-          "high": 425
-        }
-      ],
       "names": {
         "fr": "Théâtre",
         "hi": "पेट्रा थिएटर",
@@ -241,6 +162,12 @@
       "license": "Various open licenses",
       "url": "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
       "used": "Ground heights"
+    },
+    {
+      "name": "OpenCities, Petra landmarks drawn in code",
+      "license": "ODbL-1.0",
+      "url": "https://github.com/william-wei-zhu/opencities/blob/main/site/scripts/art/petra.mjs",
+      "used": "Shapes of Royal Tombs and the Theater"
     }
   ]
 }
