@@ -100,6 +100,12 @@ export const keepsHills = (center) => Boolean(cityAt(center)?.hilly);
 /** Whether nothing here lies below the sea, so the ground comes down to the water along the coast. */
 export const countsFromSea = (center) => Boolean(cityAt(center)?.fromSea);
 
+/** A lake whose identified shore continues beyond the city's map. */
+export const lakeShoreIn = (center) => cityAt(center)?.lakeShore;
+
+/** Heights of surveyed sections of elevated roads, by OpenStreetMap way. */
+export const roadSurveyIn = (center, projection, low) => cityAt(center)?.roadSurvey?.(projection, low);
+
 /** The bare ground's height, where a city publishes it. Satellite heights include the tops of tall buildings, which look like hills. */
 export async function cityGround(center, box, say, ways) { return (await cityAt(center)?.ground?.(box, say, ways)) ?? null; }
 /** Measured heights of the roads on a city's bridges, as an answer for a point in meters east and north, in meters above the map's zero. Undefined where nobody measured them. `low` is how high that zero is above the sea. */
