@@ -1,190 +1,282 @@
-// Petra's rock-cut landmarks, drawn in code and put on the map: the Royal Tombs and the Theater.
-// Positions are from OpenStreetMap. Dimensions checked on 2026-12-27:
-// Urn Tomb 16.49 m wide and 26 m high: https://universes.art/en/art-destinations/jordan/petra/royal-tombs/urn-tomb-2
-// Silk Tomb 10.8 m wide and 19 m high: https://visitpetra.jo/en/Location/118
-// Corinthian Tomb 27.55 m wide and 28 m high: https://www.visitpetra.jo/en/Location/117
-// Palace Tomb 49 m wide and 46 m high: https://pdtra.gov.jo/EN/ListDetails/Historical_Location/1234/12
-// Theater shape and 6,000 seats: https://www.visitpetra.jo/en/Location/8 and OpenStreetMap way 41022807.
-// Details and colors are simplified from https://commons.wikimedia.org/wiki/File:Nabataean_Royal_Tombs,_Petra.jpg
-// and https://commons.wikimedia.org/wiki/File:Amphitheatre,_Petra,_Jordan1.jpg
-// Run with: node site/scripts/art/petra.mjs GITHUB_USERNAME [royal-tombs|theater]. Run it after npm run new.
+// Rebuild Petra's five landmarks with node site/scripts/art/petra.mjs USERNAME.
+// See places/jo/petra/SOURCES.md for the measurements, photographs and estimates.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { groundFrom } from "../../../packages/opencities/src/builder/bridges.mjs";
+import { project } from "../../../packages/opencities/src/builder/geo.mjs";
 import { addLandmark } from "../../../packages/opencities/src/builder/landmark.mjs";
-import { glb, shape } from "./tools.mjs";
+import { noise } from "./crags.mjs";
+import { glb, round, shape } from "./tools.mjs";
 
-const { PI, cos, sin } = Math, folder = fileURLToPath(new URL("../../../places/jo/petra/", import.meta.url));
-const by = process.argv[2], wanted = process.argv[3], KY = 111320, SELF = "https://github.com/william-wei-zhu/opencities/blob/main/site/scripts/art/petra.mjs";
+const folder = fileURLToPath(new URL("../../../places/jo/petra/", import.meta.url));
+const by = process.argv[2], wanted = process.argv[3];
 if (!by) throw new Error("Give your GitHub username.");
-const place = JSON.parse(readFileSync(`${folder}place.json`, "utf8")), scene = JSON.parse(readFileSync(`${folder}scene.json`, "utf8"));
-const ground = groundFrom(scene.hills), center = place.center;
-const en = ([lat, lon]) => [(lon - center[1]) * KY * cos((center[0] * PI) / 180), (lat - center[0]) * KY];
-const groundAt = ([lat, lon]) => { const [e, n] = en([lat, lon]); return ground([e * 2, n * 2]); };
-const es = (bearing) => [sin((bearing * PI) / 180), -cos((bearing * PI) / 180)]; // east, south
-const geo = (at, origin) => { const [e, n] = en(at), [oe, on] = en(origin); return [e - oe, -(n - on)]; }; // east, south from origin
-const move = (c, u, k) => [c[0] + u[0] * k, c[1] + u[1] * k];
-const xy = (c, u, f, along, out) => [c[0] + u[0] * along + f[0] * out, c[1] + u[1] * along + f[1] * out];
-const p3 = (x, y, z) => [x, y, z];
+const read = (name) => JSON.parse(readFileSync(join(folder, name), "utf8"));
+const place = read("place.json"), ground = groundFrom(read("scene.json").hills);
+const map = project(place.center), spot = ([lat, lon]) => map.exact({ lat, lon });
+const { PI, sin, cos } = Math;
+const ROSE = "stone #cd896d", SAND = "stone #d5a079", TRIM = "stone #e1af88";
+const RED = "stone #b27158", SHADE = "stone #945e4c", DARK = "paint #422b25";
 
-/** A box whose width runs along u and depth along f. Coordinates are east, up, south. */
-function obox(s, m, c, u, f, width, depth, y0, y1) {
-  const a = xy(c, u, f, -width / 2, -depth / 2), b = xy(c, u, f, width / 2, -depth / 2), d = xy(c, u, f, width / 2, depth / 2), e = xy(c, u, f, -width / 2, depth / 2);
-  const low = [a, b, d, e].map(([x, z]) => p3(x, y0, z)), high = [a, b, d, e].map(([x, z]) => p3(x, y1, z));
-  for (let i = 0; i < 4; i++) { const n = (i + 1) % 4; s.quad(m, low[i], low[n], high[n], high[i]); }
-  s.quad(m, high[0], high[1], high[2], high[3]); s.quad(m, low[3], low[2], low[1], low[0]);
+// Local +Z points out of the facade. Turn the whole carving, including its rock, together.
+function column(s, x, z, foot, top, radius, material) {
+  const rings = [[foot, 1.3], [foot + radius * 0.5, 1.3], [foot + radius, 1],
+    [top - radius * 1.5, 0.86], [top - radius * 1.3, 1], [top - radius * 0.35, 1.42]];
+  s.skin(material, rings.map(([y, scale]) => round(radius * scale, y, 14, x, z)));
+  s.box(TRIM, x, z, radius * 3, radius * 3, top - radius * 0.35, top);
 }
 
-/** A triangular prism, its ridge across the middle of a facade. */
-function pediment(s, m, c, u, f, width, depth, y0, y1) {
-  for (const out of [-depth / 2, depth / 2]) {
-    const l = xy(c, u, f, -width / 2, out), r = xy(c, u, f, width / 2, out), mid = xy(c, u, f, 0, out);
-    s.tri(m, p3(l[0], y0, l[1]), p3(r[0], y0, r[1]), p3(mid[0], y1, mid[1]));
-  }
-  const lf = xy(c, u, f, -width / 2, depth / 2), lb = xy(c, u, f, -width / 2, -depth / 2), rf = xy(c, u, f, width / 2, depth / 2), rb = xy(c, u, f, width / 2, -depth / 2), mf = xy(c, u, f, 0, depth / 2), mb = xy(c, u, f, 0, -depth / 2);
-  s.quad(m, p3(lb[0], y0, lb[1]), p3(lf[0], y0, lf[1]), p3(mf[0], y1, mf[1]), p3(mb[0], y1, mb[1]));
-  s.quad(m, p3(rf[0], y0, rf[1]), p3(rb[0], y0, rb[1]), p3(mb[0], y1, mb[1]), p3(mf[0], y1, mf[1]));
-  s.quad(m, p3(lb[0], y0, lb[1]), p3(rb[0], y0, rb[1]), p3(rf[0], y0, rf[1]), p3(lf[0], y0, lf[1]));
-}
-
-/** A small vertical round body. */
-/** A rock backing with an uneven, sloping top. Heights are absolute model heights at its four corners. */
-function crag(s, m, c, u, f, width, depth, y0, tops) {
-  const a = xy(c, u, f, -width / 2, -depth / 2), b = xy(c, u, f, width / 2, -depth / 2), d = xy(c, u, f, width / 2, depth / 2), e = xy(c, u, f, -width / 2, depth / 2);
-  const low = [a, b, d, e].map(([x, z]) => p3(x, y0, z)), high = [a, b, d, e].map(([x, z], i) => p3(x, tops[i], z));
-  for (let i = 0; i < 4; i++) { const n = (i + 1) % 4; s.quad(m, low[i], low[n], high[n], high[i]); }
-  s.tri(m, high[0], high[1], high[2]); s.tri(m, high[0], high[2], high[3]);
-}
-
-function lathe(s, m, c, rings, n = 10) {
-  const pts = rings.map(([y, r]) => Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * PI; return [c[0] + r * cos(a), y, c[1] + r * sin(a)]; }));
-  s.skin(m, pts, { base: true });
-}
-
-function royalTombs() {
-  const s = shape(), STONE = "stone #c98865", LIGHT = "stone #d5a77e", DARKSTONE = "stone #a96c54", RED = "stone #b86f55", BAND = "stone #d0b088", DOOR = "paint #3f2b25";
-  const urnLine = [[30.3274374, 35.449227], [30.3276646, 35.449297]], silkLine = [[30.3279916, 35.4492462], [30.328086, 35.4492752]], corinthianLine = [[30.3284074, 35.4495082], [30.328648, 35.4495824]], palaceLine = [[30.3288925, 35.4498477], [30.3293205, 35.4499797]];
-  const mid = ([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], urnAt = mid(urnLine), originGround = groundAt(urnAt);
-  const tombs = [
-    { key: "urn", line: urnLine, width: 16.49, height: 26, axis: 15 },
-    { key: "silk", line: silkLine, width: 10.8, height: 19, axis: 15 },
-    { key: "corinthian", line: corinthianLine, width: 27.55, height: 28, axis: 25 },
-    { key: "palace", line: palaceLine, width: 49, height: 46, axis: 31 },
-  ];
-  const spots = tombs.map((t) => {
-    const at = mid(t.line), c = geo(at, urnAt), base = groundAt(at) - originGround;
-    return { t, at, c, base, u: es(t.axis), f: es(t.axis - 90) };
+// A continuous, irregular sandstone outcrop. The front is recessed behind the carving.
+// Stagger the horizontal beds and taper the sides back down to the surrounding slope.
+function cliff(s, width, height, depth) {
+  const layers = [RED, ROSE, RED, "stone #bd7e62", "stone #c68a6b", "stone #b9775b"];
+  const count = 44, half = width / 2;
+  const profile = Array.from({ length: count + 1 }, (_, i) => {
+    const x = (i / count - 0.5) * width * 1.95, edge = Math.max(0, Math.abs(x) / half - 1);
+    const peak = height + 3 + noise(x / 7, 1) * 8 - edge ** 2 * height;
+    const face = -1 - noise(x / 4, 3) * 2 + Math.min(1, edge * 3) * (3 + noise(x / 8, 2) * 6);
+    return [x, peak, face];
   });
-
-  // The tombs are cut into one rock wall. Recessed pieces join their separate frames without hiding the facades.
-  for (let i = 0; i + 1 < spots.length; i++) {
-    const a = spots[i], b = spots[i + 1], dx = b.c[0] - a.c[0], dz = b.c[1] - a.c[1], long = Math.hypot(dx, dz);
-    const bearing = (Math.atan2(dx, -dz) * 180) / PI, u = es(bearing), f = es(bearing - 90), c = [(a.c[0] + b.c[0]) / 2, (a.c[1] + b.c[1]) / 2];
-    const low = Math.min(a.base, b.base) - 15, ah = a.base + a.t.height, bh = b.base + b.t.height;
-    crag(s, "stone #b9785d", xy(c, u, f, 0, -4), u, f, long + 6, 5, low, [ah + 7, bh + 7, bh + 1, ah + 1]);
+  const bands = [-0.55, 0, 0.13, 0.3, 0.33, 0.5, 0.58, 0.75, 0.8, 0.96, 1];
+  const lines = bands.map((t, j) => profile.map(([x, h, z]) =>
+    [x, t < 0 ? -24 : h * t, z - noise(x / 3, j) * 1.6]));
+  for (const [rise, back] of [[0.8, 0.3], [0.6, 0.65], [-0.6, 1]]) {
+    lines.push(profile.map(([x, h]) => [x, rise * h + 6 * noise(x / 6, back), -depth * back]));
   }
+  for (let j = 1; j < lines.length; j++) {
+    const a = lines[j - 1], b = lines[j];
+    for (let i = 0; i < count; i++) s.quad(layers[j % layers.length], a[i], a[i + 1], b[i + 1], b[i]);
+  }
+  for (const i of [0, count]) {
+    const edge = lines.map((line) => line[i]);
+    if (i === 0) edge.reverse();
+    for (let j = 2; j < edge.length; j++) s.tri(RED, edge[0], edge[j - 1], edge[j]);
+  }
+}
 
-  for (const { t, c, base, u, f } of spots) {
-    const depth = 0.6, front = depth;
-    const part = (m, along, out, width, thick, y0, y1) => obox(s, m, xy(c, u, f, along, out), u, f, width, thick, base + y0, base + y1);
-    // A simple uneven mass of the rock the facade is cut into. Its front stays just behind the carved wall.
-    crag(s, "stone #b9785d", xy(c, u, f, 0, -3.55), u, f, t.width + 7, 7, base - 15, [base + t.height + 11, base + t.height + 14, base + t.height + 3, base + t.height + 5]);
-    if (t.key === "silk") {
-      // Banded sandstone is the tomb's distinguishing feature.
-      const colors = [RED, LIGHT, BAND, STONE, DARKSTONE], heights = [3.2, 4.1, 4.2, 4.0, 3.5];
-      let y = -5;
-      heights.forEach((h, i) => { part(colors[i], 0, depth / 2, t.width, depth, y, y + h); y += h; });
-    } else part(t.key === "palace" ? LIGHT : STONE, 0, depth / 2, t.width, depth, -5, t.height);
-    const pilaster = (x, w, y0, y1, color = DARKSTONE, out = front + 0.18) => part(color, x, out, w, 0.45, y0, y1);
-    const opening = (x, w, y0, y1) => part(DOOR, x, front + 0.1, w, 0.16, y0, y1);
-    const beam = (y, h = 0.8, color = DARKSTONE) => part(color, 0, front + 0.16, t.width, 0.35, y, y + h);
-    if (t.key === "urn") {
-      opening(0, 3.1, 0.1, 6.5);
-      for (const x of [-6.8, 6.8]) pilaster(x, 1.1, 0, 18);
-      for (const x of [-2.7, 2.7]) pilaster(x, 0.8, 0, 17.2, LIGHT);
-      for (const x of [-3.8, 0, 3.8]) opening(x, 1.35, 10.6, 13.3);
-      beam(16.8, 1.1); beam(19.1, 0.75, LIGHT);
-      pediment(s, STONE, xy(c, u, f, 0, front * 0.52), u, f, t.width, depth, base + 19.8, base + 26);
-      lathe(s, LIGHT, xy(c, u, f, 0, front * 0.55), [[base + 25.6, 0.55], [base + 26.5, 0.75], [base + 27.1, 0.35]], 8);
-    } else if (t.key === "silk") {
-      opening(0, 2.1, 0.1, 4.2); opening(0, 2.5, 8.4, 13.8);
-      for (const x of [-4.5, -2.0, 2.0, 4.5]) pilaster(x, 0.55, 0, 15.5, LIGHT);
-      beam(15.5, 0.8, LIGHT);
-    } else if (t.key === "corinthian") {
-      for (const x of [-9.5, -3.2, 3.2, 9.5]) opening(x, 2.4, 0.1, 5.6);
-      for (let i = 0; i < 8; i++) pilaster(-12 + i * 3.45, 0.75, 0, 10.7, LIGHT);
-      beam(10.8, 0.9);
-      for (let i = 0; i < 8; i++) pilaster(-12 + i * 3.45, 0.55, 11.7, 17.1, DARKSTONE);
-      beam(17.1, 0.8, LIGHT);
-      for (let i = 0; i < 6; i++) pilaster(-9 + i * 3.6, 0.8, 18, 25.5, LIGHT);
-      opening(0, 4.4, 18.5, 24.4); beam(25.5, 0.8);
-    } else {
-      // The Palace Tomb's broad lower order, four entrances, and dense upper colonnade.
-      for (const x of [-15, -5, 5, 15]) opening(x, x === -15 || x === 15 ? 3.4 : 4.4, 0.1, 7.4);
-      for (let i = 0; i < 12; i++) pilaster(-22 + i * 4, 0.75, 0, 12.2, i % 2 ? STONE : LIGHT);
-      beam(12.3, 1.1, LIGHT);
-      for (let i = 0; i < 18; i++) pilaster(-22.5 + i * 2.65, 0.48, 13.3, 23.8, DARKSTONE);
-      beam(23.8, 1.0, LIGHT);
-      for (let i = 0; i < 12; i++) pilaster(-21.5 + i * 3.9, 0.55, 25, 32, STONE);
-      beam(32, 1.0, LIGHT); beam(39, 1.0, DARKSTONE);
-      part(LIGHT, 0, front + 0.05, t.width * 0.86, 0.25, 40, 46);
+function gable(s, x, z, half, base, left, right) {
+  const l = [x - half, left, z], r = [x + half, right, z];
+  s.quad(SAND, [x - half, base, z], [x + half, base, z], r, l);
+  s.bar(TRIM, l, r, 0.42);
+  s.bar(TRIM, [x - half, base, z], [x + half, base, z], 0.4);
+}
+
+function carving(monastery) {
+  const s = shape(), width = monastery ? 46.77 : 25, height = monastery ? 48.3 : 39.5;
+  const stone = monastery ? SAND : ROSE, half = width / 2;
+  const belt = monastery ? 18 : 17, drum = width * 0.123, crown = height - (monastery ? 8 : 7);
+  cliff(s, width, height, width);
+  s.box(stone, 0, -3, width, 6, -15, height - 3);
+  // A level threshold over the falling rock. The wings of Ad-Deir project farther forward.
+  const front = monastery ? 6 : 3;
+  s.box(stone, 0, front / 2, width + 1, front + 1, -14, 0.5);
+  for (let i = 0; i < (monastery ? 12 : 6); i++) s.box(SAND, 0, front + 0.7 + i * 0.48, width * 0.68, 0.51, -12, 0.5 - i * 0.32);
+  const door = monastery ? 4 : 3.2;
+  s.box(DARK, 0, 0.1, door, 0.2, 0.5, monastery ? 8.5 : 7);
+  for (const sign of [-1, 1]) {
+    s.box(stone, sign * (door / 2 + 0.35), 0.38, 0.7, 0.78, 0.5, 9);
+    gable(s, sign * 1.9, 0.9, 1.9, 9, sign < 0 ? 9 : 10, sign < 0 ? 10 : 9);
+    const axes = monastery ? [0.22, 0.38, 0.62, 0.78, 0.95] : [0.26, 0.62, 0.91];
+    for (const k of axes) column(s, sign * half * k, front * 0.65, 0.5, belt - 1.5, monastery ? 1.1 : 0.76, stone);
+    const niche = sign * half * 0.5;
+    s.box(monastery ? RED : DARK, niche, 0.1, width * 0.089, 0.23, monastery ? 4 : 0.5, 10);
+    s.box(TRIM, niche, 0.5, width * 0.11, 1.1, 10, 10.45);
+    const wing = width * 0.21, x = sign * width * 0.31;
+    s.box(stone, x, front * 0.32, wing, front * 0.65, belt, crown);
+    s.box(RED, x, front * 0.66, wing * 0.42, 0.2, belt + 2, crown - 2.6);
+    for (const side of [-1, 1]) column(s, x + side * wing * 0.39, front * 0.78, belt, crown - 1, width * 0.022, stone);
+    s.box(TRIM, x, front / 2, wing * 1.2, front + 0.6, crown - 1, crown);
+    gable(s, x, front + 0.3, wing * 0.6, crown, sign < 0 ? crown + 0.2 : height - 2, sign < 0 ? height - 2 : crown + 0.2);
+    if (!monastery) gable(s, sign * half / 2, front + 0.2, half / 2, belt, sign < 0 ? belt : belt + 3, sign < 0 ? belt + 3 : belt);
+  }
+  s.box(stone, 0, front / 2, width, front, belt - 1.5, belt);
+  for (const y of [belt - 1.45, belt]) s.box(TRIM, 0, front / 2, width + 0.8, front + 0.9, y, y + 0.35);
+  // The circular tholos, projecting cornice, conical cap and urn.
+  const rings = [[belt, 0.87], [crown - 1, 0.87], [crown - 0.7, 1.12], [crown, 1.16],
+    [crown + 0.4, 1.22], [height - 3.8, 0.23], [height - 3, 0.2], [height - 2, 0.37],
+    [height - 1.3, 0.37], [height - 0.7, 0.18], [height, 0.1]];
+  s.skin(stone, rings.map(([y, r]) => round(drum * r, y, 28, 0, front * 0.5)));
+  for (const angle of [-1.3, -0.59, 0.59, 1.3]) {
+    column(s, sin(angle) * drum, front * 0.5 + cos(angle) * drum, belt, crown - 1, drum * 0.14, stone);
+  }
+  // Ground along Ad-Deir's facade rises 6.24 m above the model origin.
+  if (monastery) {
+    for (const points of s.sets.values()) {
+      for (let i = 1; i < points.length; i += 3) points[i] += 6.5;
     }
   }
-  return { s, at: urnAt };
+  return s.turn(180 - (monastery ? 238 : 69));
+}
+
+function tombs(origin) {
+  const group = shape(), [east, north] = spot(origin);
+  const tombs = [
+    // OSM nodes 2437205310, 2437205299, 2437205269 and 2437205291.
+    ["urn", origin, 285, 16.49, 26],
+    ["silk", [30.328039, 35.449261], 285, 10.8, 19],
+    ["corinthian", [30.328528, 35.449545], 295, 27.55, 28],
+    ["palace", [30.329106, 35.449914], 301, 49, 46],
+  ];
+  for (const [name, at, bearing, width, height] of tombs) {
+    const s = shape(), [e, n] = spot(at);
+    const lintel = (y) => s.box(TRIM, 0, 0.5, width, 1.2, y, y + 0.48);
+    const row = (count, span, bottom, top, r) => {
+      for (let i = 0; i < count; i++) column(s, (i / (count - 1) - 0.5) * span, 0.4, bottom, top, r, SAND);
+      lintel(top);
+    };
+    const door = (x, w, y, h) => s.box(DARK, x, 0.06, w, 0.24, y, y + h);
+    cliff(s, Math.max(33, width + 7), height + 1, 24);
+    s.box(name === "palace" ? SAND : ROSE, 0, -2.5, width, 5, -20, height);
+    s.box(RED, 0, 1, width + 1, 2.5, -22, 0);
+    if (name === "urn") {
+      // Colonnaded court over vaulted rooms.
+      s.box(ROSE, 0, 6, 18, 12, -14, 0);
+      for (const x of [-6, -2, 2, 6]) {
+        doorArch(s, x, 12.05, -6.4, 1.42);
+      }
+      for (let i = 0; i < 5; i++) column(s, -8, 2 + 2.3 * i, 0, 4.6, 0.46, SAND);
+      s.box(SAND, -8, 6, 1.3, 12, 4.6, 5.3);
+      for (const x of [-7, -2.7, 2.7, 7]) column(s, x, 0.38, 0, 17, 0.62, ROSE);
+      door(0, 3.1, 0, 6.5);
+      for (const x of [-4.8, 0, 4.8]) door(x, 1.4, 11, 2.7);
+      lintel(17);
+      row(4, 13.8, 18, 20.8, 0.32);
+      gable(s, -4, 0.85, 4, 21.4, 21.5, 24.1);
+      gable(s, 4, 0.85, 4, 21.4, 24.1, 21.5);
+      s.skin(SAND, [round(0.4, 24, 12, 0, 0.8), round(0.73, 25, 12, 0, 0.8), round(0.24, 26, 12, 0, 0.8)]);
+    } else if (name === "silk") {
+      for (const y of [1, 4, 8, 12, 13, 16]) s.bar(y % 2 ? RED : SAND, [-5.4, y, 0], [5.4, y + 1.1, 0], 0.14, 0.63);
+      row(4, 9, 0, 15.5, 0.35);
+      door(0, 2.1, 0, 4.2);
+      door(0, 2.5, 8.4, 5.4);
+    } else if (name === "corinthian") {
+      row(8, 24, 0, 11, 0.51);
+      row(8, 24, 11.5, 17, 0.34);
+      row(6, 18, 17.5, 25, 0.52);
+      for (const x of [-10.3, -3.43, 3.43, 10.3]) door(x, 2.25, 0, 5.6);
+      s.skin(SAND, [round(2.1, 17.5), round(2.1, 25.6), round(0.3, 27.8)]);
+    } else {
+      for (const x of [-16.5, -5.5, 5.5, 16.5]) {
+        door(x, 4, 0, 7);
+        for (const side of [-1, 1]) {
+          column(s, x + side * 3, 0.7, 0, 8.2, 0.5, SAND);
+          gable(s, x + side * 1.9, 1, 1.9, 8.2, side < 0 ? 8.3 : 10, side < 0 ? 10 : 8.3);
+        }
+      }
+      lintel(12.3);
+      row(18, 45, 13, 24, 0.47);
+      row(12, 43, 25, 32, 0.48);
+      lintel(39);
+    }
+    s.turn(180 - bearing);
+    // Fit the threshold to the highest ground along the doorway line, keeping each tomb level.
+    const angle = bearing * PI / 180;
+    const levels = [-0.5, 0, 0.5].map((k) => ground([e + 2 * width * k * cos(angle), n - 2 * width * k * sin(angle)]));
+    const base = Math.max(...levels) - ground([east, north]) + 0.6;
+    for (const [material, points] of s.sets) {
+      if (!group.sets.has(material)) group.sets.set(material, []);
+      const target = group.sets.get(material);
+      for (let i = 0; i < points.length; i += 3) target.push(points[i] + (e - east) / 2, points[i + 1] + base, points[i + 2] + (north - n) / 2);
+    }
+  }
+  return group;
+}
+
+function doorArch(s, x, z, y, r) {
+  s.box(DARK, x, z, 2 * r, 0.16, y, y + 2 * r);
+  const edge = (i, radius) => [x + radius * cos(i * PI / 16), y + 2 * r + radius * sin(i * PI / 16), z + 0.08];
+  for (let i = 0; i < 16; i++) {
+    s.tri(DARK, [x, y + 2 * r, z + 0.08], edge(i, r), edge(i + 1, r));
+    s.quad(SAND, edge(i, r), edge(i, r + 0.36), edge(i + 1, r + 0.36), edge(i + 1, r));
+  }
 }
 
 function theater() {
-  const s = shape(), SEAT = "stone #cf9a76", RISER = "stone #a96c54", STAIR = "stone #d9b48c", FLOOR = "stone #c99a78", WALL = "stone #b9785d", DARK = "paint #4a3028";
-  const at = [30.324820437492686, 35.44701846649416], originGround = groundAt(at), inner = 12.3, outer = 41.5, rows = 15, segments = 36;
-  const heightAt = ([x, z]) => groundAt([at[0] - z / KY, at[1] + x / (KY * cos((at[0] * PI) / 180))]) - originGround;
-  const polar = (r, bearing) => { const a = (bearing * PI) / 180; return [r * sin(a), -r * cos(a)]; };
-  const up = ([x, z], lift = 0.22) => heightAt([x, z]) + lift;
-  const point = (r, bearing, lift) => { const [x, z] = polar(r, bearing); return p3(x, up([x, z], lift), z); };
-
-  // The flat orchestra.
-  const middle = p3(0, 0.45, 0), ring = [];
-  for (let i = 0; i < 32; i++) { const [x, z] = polar(inner, (i / 32) * 2 * PI); ring.push(p3(x, 0.45, z)); }
-  for (let i = 0; i < 32; i++) s.tri(FLOOR, middle, ring[i], ring[(i + 1) % 32]);
-
-  // Fifteen broad rows stand for the forty-five shallow rows, following the carved slope.
-  const aisle = 1.2, depth = (outer - inner - aisle * 2) / rows;
-  let r = inner;
-  const spans = [];
-  for (let row = 0; row < rows; row++) {
-    const r0 = r, r1 = r + depth; spans.push([r0, r1]); r = r1 + (row === 4 || row === 9 ? aisle : 0);
-    for (let k = 0; k < segments; k++) {
-      const a0 = 135 + ((350 - 135) * k) / segments, a1 = 135 + ((350 - 135) * (k + 1)) / segments;
-      const p00 = point(r0, a0), p01 = point(r0, a1), p10 = point(r1, a0), p11 = point(r1, a1);
-      s.quad(SEAT, p00, p01, p11, p10);
-      const q00 = p3(p00[0], p00[1] - 0.55, p00[2]), q01 = p3(p01[0], p01[1] - 0.55, p01[2]);
-      s.quad(RISER, q00, q01, p01, p00);
+  const s = shape(), floor = 9.5, inner = 12.3, outer = 41.5;
+  const aisle = 1.2, tread = (outer - inner - 2 * aisle) / 45;
+  const point = (r, i, y) => [r * cos(i * PI / 64), y, -r * sin(i * PI / 64)];
+  // One flat orchestra with a continuous edge against the first riser.
+  s.skin(ROSE, [round(inner, -12, 128), round(inner, floor, 128)]);
+  for (let i = 0; i < 64; i++) {
+    // Seven radial staircases and two concentric walkways divide the cavea.
+    const stair = i % 8 === 0 && i > 0;
+    let radius = inner, y = floor;
+    for (let row = 0; row < 45; row++) {
+      const next = radius + tread + (row === 14 || row === 29 ? aisle : 0);
+      const top = y + 0.44;
+      s.quad(stair ? SAND : RED, point(radius, i, y), point(radius, i, top), point(radius, i + 1, top), point(radius, i + 1, y));
+      s.quad(stair ? TRIM : ROSE, point(radius, i, top), point(next, i, top), point(next, i + 1, top), point(radius, i + 1, top));
+      if (i === 0 || i === 63) {
+        const a = i === 0 ? radius : next, b = i === 0 ? next : radius, end = i === 0 ? 0 : 64;
+        s.quad(RED, point(a, end, -12), point(b, end, -12), point(b, end, top), point(a, end, top));
+      }
+      radius = next;
+      y = top;
     }
+    s.quad(RED, point(outer, i, -12), point(outer, i + 1, -12), point(outer, i + 1, y), point(outer, i, y));
   }
-  // Radial stairs, lighter strips over the rows.
-  for (const b of [160, 201, 242.5, 284, 325]) for (const [r0, r1] of spans) {
-    const p00 = point(r0, b - 1.1, 0.34), p01 = point(r0, b + 1.1, 0.34), p10 = point(r1, b - 1.1, 0.34), p11 = point(r1, b + 1.1, 0.34);
-    s.quad(STAIR, p00, p01, p11, p10);
+  // The stage foundation extends below the low side of the slope. Broken columns flank three entrances.
+  s.box(ROSE, 0, 6.2, 52, 12.42, -14, floor - 0.04);
+  s.box(SAND, 0, 15.7, 50, 7, -14, floor + 1.2);
+  for (const x of [-21, -8, 8, 21]) s.box(ROSE, x, 17, 8, 3, floor + 1.2, floor + (x < 0 ? 3.5 : 3));
+  for (const x of [-15, -5, 5, 15]) column(s, x, 13.4, floor + 1.2, floor + (x < 0 ? 6.4 : 5), 0.45, TRIM);
+  for (const x of [-31, 31]) {
+    s.box(ROSE, x, 2, 10, 4, -12, floor + 6);
+    doorArch(s, x, 4.05, floor - 0.1, 1.65);
   }
-
-  // The Roman stage and its broken backdrop in the open northeastern gap.
-  const widthAxis = es(152.5), depthAxis = es(62.5), stageCenter = polar(16.2, 62.5), stageGround = heightAt(stageCenter);
-  const part = (m, along, out, width, deep, y0, y1) => obox(s, m, xy(stageCenter, widthAxis, depthAxis, along, out), widthAxis, depthAxis, width, deep, stageGround + y0, stageGround + y1);
-  part(WALL, 0, 0, 50, 7, 0, 1.4);
-  part(DARK, 0, -3.65, 47, 0.18, 1.2, 2.1);
-  for (const [x, h] of [[-18, 4.8], [-8, 5.7], [4, 4.2], [15, 3.4]]) part(WALL, x, -2.4, 1.1, 1.1, 1.2, 1.2 + h);
-  for (const x of [-23, 23]) part(WALL, x, -1.5, 4.5, 2.2, 1.2, 4.0);
-  return { s, at };
+  return s.turn(180 - 56);
 }
 
-const MODELS = {
-  "royal-tombs": [royalTombs, { id: "royal-tombs", name: "Royal Tombs", building: "w115515462", notes: "Drawn in code. Positions are from OpenStreetMap. Facade sizes are the official or cited dimensions in this script; columns, doors, pediments, erosion and colors are simplified from openly licensed photos." }],
-  theater: [theater, { id: "petra-theater", name: "The Theater", building: "w41022807", notes: "Drawn in code. The horseshoe plan is from OpenStreetMap. Its rows are simplified into fifteen broad steps on the carved slope; the orchestra, radial stairs, stage wall and colors are estimated from openly licensed photos." }],
-};
-for (const [key, [draw, about]] of Object.entries(MODELS)) {
-  if (wanted && wanted !== key) continue;
-  const { s, at } = draw(), out = mkdtempSync(join(tmpdir(), "petra-")), file = join(out, "model.glb");
-  try { writeFileSync(file, glb(s)); await addLandmark(folder, file, { ...about, at, by, source: SELF, license: "ODbL-1.0", credit: "OpenCities, Petra landmarks drawn in code" }, console.log); }
-  finally { rmSync(out, { recursive: true }); }
+function temple() {
+  const s = shape(), podium = 5, wall = "ashlar #c59075", band = "ashlar #d7a78c";
+  // The southwest corner is 4.2 m uphill. Raise the 3 m podium by 2 m and start all walls on it.
+  s.box(wall, 0, 0, 27.9, 27.62, -8, podium);
+  s.box(band, 0, 0, 28.3, 28, podium - 0.45, podium);
+  for (let i = 0; i < 27; i++) {
+    const z = 14.2 + i * 0.35 + (i >= 8 ? 1.5 : 0);
+    s.box(band, 0, z, 22, i === 8 ? 3.4 : 0.4, -10, podium - (i + 1) * 0.28);
+  }
+  for (const side of [-1, 1]) {
+    const x = side * 12.5;
+    for (const [z, depth, h] of [[-8, 10, 18], [-1, 4, 15], [4, 6, 19], [9, 4, 13], [12, 2, 10]]) {
+      s.box(wall, x, z, 2, depth, podium, podium + h);
+    }
+    s.box(band, x, 0, 2.5, 26.2, podium + 4, podium + 4.6);
+    s.box(wall, 7 * side, 5, 9, 2.4, podium, podium + 12);
+    s.box(wall, 5 * side, -8, 1.6, 8, podium, podium + 10);
+  }
+  s.box(wall, 0, -12, 23, 2, podium, podium + 14);
+  for (const x of [-9, 0, 9]) s.box(wall, x, -12, 5, 2, podium + 14, podium + 17);
+  for (const x of [-9, -3, 3, 9]) s.skin(band, [round(1.15, podium, 16, x, 11), round(1.15, podium + 0.6, 16, x, 11)]);
+  return s.turn(180 - 17);
+}
+
+const models = [
+  ["treasury", "w488848937", [30.322076, 35.451525], () => carving(false),
+    "The Treasury's 25 m wide, 39.5 m high facade extends past the small mapped chamber. The outcrop, portico, carving depth, urn and approach steps are approximations."],
+  ["monastery", "w41032088", [30.338207, 35.430978], () => carving(true),
+    "The 46.77 by 48.3 m facade faces southwest. The rock apron and carving are raised 6.5 m above center ground so the uphill columns clear the slope. The split pediment, urn, niches, columns and cliffs are simplified."],
+  ["royal-tombs", "w115515462", [30.327551, 35.449262], tombs,
+    "The Urn, Silk, Corinthian and Palace tombs use separate mapped positions and level thresholds above the slope. The court, vaults, erosion, color bands and carving depths are estimates."],
+  ["petra-theater", "w41022807", [30.32482, 35.447018], theater,
+    "The mapped semicircle has 45 rows, two walkways and seven stairways. The level orchestra is raised 9.5 m above the center of the sloping terrain grid to clear the uphill edge. Row rise, stage fragments and arches are estimates."],
+  ["qasr-al-bint", "w115512688", [30.329483, 35.440129], temple,
+    "The podium top is 5 m above the map center ground instead of the real 3 m so the uphill corner clears the slope. The walls start there. Their broken profiles, stair treads, interior partitions and column bases are estimated."],
+];
+for (const [id, building, at, draw, notes] of models) {
+  if (wanted && wanted !== id) continue;
+  const { name } = place.landmarks.find((l) => l.id === building);
+  const out = mkdtempSync(join(tmpdir(), "petra-")), file = join(out, "model.glb");
+  try {
+    writeFileSync(file, glb(draw(at)));
+    await addLandmark(folder, file, {
+      id, name, building, by, at, notes,
+      source: "https://github.com/william-wei-zhu/opencities/blob/main/site/scripts/art/petra.mjs",
+      license: "ODbL-1.0", credit: "OpenCities, Petra landmarks drawn in code",
+    }, console.log);
+  } finally {
+    rmSync(out, { recursive: true });
+  }
 }
