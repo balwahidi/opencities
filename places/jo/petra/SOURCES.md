@@ -20,6 +20,16 @@ The [group](https://www.openstreetmap.org/way/115515462) has four separately pla
 - [Corinthian](https://www.openstreetmap.org/node/2437205269) — [27.55 × 28 m](https://www.visitpetra.jo/en/Location/117).
 - [Palace](https://www.openstreetmap.org/node/2437205291) — [49 × 46 m](https://pdtra.gov.jo/EN/ListDetails/Historical_Location/1234/12).
 
+The ridge continues between the tombs in the overview photo. The overlapping outcrops, bedding, weathering and ledges approximate its silhouette. The Theater photo below shows the rock cut across earlier chambers above the seats. The height, openings and extent of that cut are visual estimates. The cornices and niche surrounds of the two main facades and the remaining courses and loose masonry at Qasr al-Bint are also estimates from the linked photographs.
+
+## Great Temple
+
+The Great Temple is an additional building along the Colonnaded Street. Checked 2026-12-28.
+
+- The [lower court](https://www.openstreetmap.org/way/115512705) and [upper precinct](https://www.openstreetmap.org/way/115512708) share a 56 m edge. The model follows their 6.2° axis and places the [small auditorium](https://www.openstreetmap.org/way/206387879) between the mapped walls. [OSM data for the site](https://api.openstreetmap.org/api/0.6/map.json?bbox=35.4416,30.3275,35.4432,30.3295)
+- The [upper terrace](https://universes.art/en/art-destinations/jordan/petra/great-temple) rises 25 m above the street. The model puts the central stair foot 4 m below local center ground and the upper terrace 21 m above it, clearing a rise of about 20 m at the southeast corner. Intermediate levels and stair counts are estimates.
+- The [gateway](https://universes.art/en/art-destinations/jordan/petra/great-temple/propylaeum) measures 55 × 12.5 m and the [lower court](https://universes.art/en/art-destinations/jordan/petra/great-temple/lower-temenos) 56 × 49 m. The simplified terraces fit the mapped footprint. The eastern triple colonnade has partial shafts below the reported 7.6 m original minimum. Only bases mark the lost western rows. The shaft heights, spacing, seat count and stone colors are estimates. [Photo by Bernard Gagnon, CC BY-SA 3.0](https://commons.wikimedia.org/wiki/File:Great_Temple_of_Petra_02.jpg)
+
 ## Theater and Qasr al-Bint
 
 - [Theater](https://www.openstreetmap.org/way/41022807) — [Art Destination Jordan](https://universes.art/en/art-destinations/jordan/petra/theater/cavea-auditorium) describes about 45 rows in three galleries with seven radial stairways. The model estimates the row spacing, riser heights and stage from the outline and [photo](https://commons.wikimedia.org/wiki/File:Petra-Theater.jpg). Its level orchestra sits 9.5 m above the terrain at the model origin to clear the slope.

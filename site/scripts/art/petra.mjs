@@ -1,4 +1,4 @@
-// Rebuild Petra's five landmarks with node site/scripts/art/petra.mjs USERNAME.
+// Rebuild Petra's models with node site/scripts/art/petra.mjs USERNAME.
 // See places/jo/petra/SOURCES.md for the measurements, photographs and estimates.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,7 +18,7 @@ const place = read("place.json"), ground = groundFrom(read("scene.json").hills);
 const map = project(place.center), spot = ([lat, lon]) => map.exact({ lat, lon });
 const { PI, sin, cos } = Math;
 const ROSE = "stone #cd896d", SAND = "stone #d5a079", TRIM = "stone #e1af88";
-const RED = "stone #b27158", SHADE = "stone #945e4c", DARK = "paint #422b25";
+const RED = "stone #b27158", DARK = "paint #422b25";
 
 // Local +Z points out of the facade. Turn the whole carving, including its rock, together.
 function column(s, x, z, foot, top, radius, material) {
@@ -28,26 +28,30 @@ function column(s, x, z, foot, top, radius, material) {
   s.box(TRIM, x, z, radius * 3, radius * 3, top - radius * 0.35, top);
 }
 
-// A continuous, irregular sandstone outcrop. The front is recessed behind the carving.
-// Stagger the horizontal beds and taper the sides back down to the surrounding slope.
-function cliff(s, width, height, depth) {
-  const layers = [RED, ROSE, RED, "stone #bd7e62", "stone #c68a6b", "stone #b9775b"];
-  const count = 44, half = width / 2;
+// Undercut the softer beds. Keep the vertical cracks aligned across adjacent layers.
+const beds = [RED, "stone #ba765c", "stone #c98468", "stone #a76a56", "stone #c88d71", RED, "stone #cd926e", "stone #b9775b"];
+function cliff(s, width, height, depth, span = width * 2) {
+  const count = 68, half = width / 2;
   const profile = Array.from({ length: count + 1 }, (_, i) => {
-    const x = (i / count - 0.5) * width * 1.95, edge = Math.max(0, Math.abs(x) / half - 1);
-    const peak = height + 3 + noise(x / 7, 1) * 8 - edge ** 2 * height;
-    const face = -1 - noise(x / 4, 3) * 2 + Math.min(1, edge * 3) * (3 + noise(x / 8, 2) * 6);
+    const x = (i / count - 0.5) * span, edge = Math.abs(x) - half;
+    const taper = Math.max(0, 2 * Math.abs(x) / span - 0.69) / 0.31;
+    const peak = (height + 2 + noise(x / 5, height) * 9 + noise(x, 2) * 3) * (1 - 0.75 * taper);
+    const face = -1.6 - noise(x / 1.6, 3) * 3 + Math.max(0, Math.min(1, edge / 5)) * (5 + noise(x / 6, 2) * 9) - 9 * taper;
     return [x, peak, face];
   });
-  const bands = [-0.55, 0, 0.13, 0.3, 0.33, 0.5, 0.58, 0.75, 0.8, 0.96, 1];
-  const lines = bands.map((t, j) => profile.map(([x, h, z]) =>
-    [x, t < 0 ? -24 : h * t, z - noise(x / 3, j) * 1.6]));
+  const bands = [-1, 0, 0.14, 0.22, 0.24, 0.27, 0.38, 0.4, 0.51, 0.62, 0.68, 0.71, 0.73, 0.81, 0.87, 0.9, 0.97, 1];
+  const lines = bands.map((t, j) => profile.map(([x, h, z]) => {
+    const dip = (noise(x / 9, t * 2) - 0.5) * 4;
+    const recess = j % beds.length === 3 ? 1.1 : 0;
+    const erosion = noise(x / 2, j * 0.5) * 1.5 + noise(x / 5, t * 4) * 2;
+    return [x, t < 0 ? -24 : h * t + dip, z - 2.5 - recess + erosion];
+  }));
   for (const [rise, back] of [[0.8, 0.3], [0.6, 0.65], [-0.6, 1]]) {
     lines.push(profile.map(([x, h]) => [x, rise * h + 6 * noise(x / 6, back), -depth * back]));
   }
   for (let j = 1; j < lines.length; j++) {
     const a = lines[j - 1], b = lines[j];
-    for (let i = 0; i < count; i++) s.quad(layers[j % layers.length], a[i], a[i + 1], b[i + 1], b[i]);
+    for (let i = 0; i < count; i++) s.quad(beds[j % beds.length], a[i], a[i + 1], b[i + 1], b[i]);
   }
   for (const i of [0, count]) {
     const edge = lines.map((line) => line[i]);
@@ -60,7 +64,17 @@ function gable(s, x, z, half, base, left, right) {
   const l = [x - half, left, z], r = [x + half, right, z];
   s.quad(SAND, [x - half, base, z], [x + half, base, z], r, l);
   s.bar(TRIM, l, r, 0.42);
+  s.bar(RED, [l[0], left - 0.34, z], [r[0], right - 0.34, z], 0.25);
   s.bar(TRIM, [x - half, base, z], [x + half, base, z], 0.4);
+}
+
+// Projecting jambs, lintel and layered cornice around a shadowed recess.
+function frame(s, x, z, width, sill, top, panel) {
+  s.box(panel, x, z, width, 0.18, sill, top);
+  for (const side of [-1, 1]) s.box(SAND, x + side * (width / 2 + 0.17), z + 0.18, 0.34, 0.62, sill, top);
+  s.box(TRIM, x, z + 0.24, width + 0.92, 0.78, top, top + 0.38);
+  s.box(RED, x, z + 0.22, width + 1, 0.86, top + 0.38, top + 0.52);
+  s.box(TRIM, x, z + 0.3, width + 1.35, 1, top + 0.52, top + 0.83);
 }
 
 function carving(monastery) {
@@ -74,30 +88,41 @@ function carving(monastery) {
   s.box(stone, 0, front / 2, width + 1, front + 1, -14, 0.5);
   for (let i = 0; i < (monastery ? 12 : 6); i++) s.box(SAND, 0, front + 0.7 + i * 0.48, width * 0.68, 0.51, -12, 0.5 - i * 0.32);
   const door = monastery ? 4 : 3.2;
-  s.box(DARK, 0, 0.1, door, 0.2, 0.5, monastery ? 8.5 : 7);
+  frame(s, 0, 0.1, door, 0.5, monastery ? 8.5 : 7, DARK);
   for (const sign of [-1, 1]) {
     s.box(stone, sign * (door / 2 + 0.35), 0.38, 0.7, 0.78, 0.5, 9);
     gable(s, sign * 1.9, 0.9, 1.9, 9, sign < 0 ? 9 : 10, sign < 0 ? 10 : 9);
     const axes = monastery ? [0.22, 0.38, 0.62, 0.78, 0.95] : [0.26, 0.62, 0.91];
     for (const k of axes) column(s, sign * half * k, front * 0.65, 0.5, belt - 1.5, monastery ? 1.1 : 0.76, stone);
     const niche = sign * half * 0.5;
-    s.box(monastery ? RED : DARK, niche, 0.1, width * 0.089, 0.23, monastery ? 4 : 0.5, 10);
-    s.box(TRIM, niche, 0.5, width * 0.11, 1.1, 10, 10.45);
+    frame(s, niche, 0.1, width * 0.089, monastery ? 4 : 0.5, 10, monastery ? RED : DARK);
+    if (monastery) {
+      for (let i = -5; i < 5; i++) {
+        const arch = (k) => [niche + 0.54 * k, 11.7 - 0.04 * k * k, 0.8];
+        s.bar(TRIM, arch(i), arch(i + 1), 0.36);
+      }
+    }
     const wing = width * 0.21, x = sign * width * 0.31;
     s.box(stone, x, front * 0.32, wing, front * 0.65, belt, crown);
-    s.box(RED, x, front * 0.66, wing * 0.42, 0.2, belt + 2, crown - 2.6);
+    frame(s, x, front * 0.65 + 0.1, wing * 0.42, belt + 2, crown - 3.5, RED);
     for (const side of [-1, 1]) column(s, x + side * wing * 0.39, front * 0.78, belt, crown - 1, width * 0.022, stone);
     s.box(TRIM, x, front / 2, wing * 1.2, front + 0.6, crown - 1, crown);
     gable(s, x, front + 0.3, wing * 0.6, crown, sign < 0 ? crown + 0.2 : height - 2, sign < 0 ? height - 2 : crown + 0.2);
-    if (!monastery) gable(s, sign * half / 2, front + 0.2, half / 2, belt, sign < 0 ? belt : belt + 3, sign < 0 ? belt + 3 : belt);
+    if (!monastery) gable(s, sign * 4, front + 0.68, 4, belt, sign < 0 ? belt : belt + 3, sign < 0 ? belt + 3 : belt);
   }
   s.box(stone, 0, front / 2, width, front, belt - 1.5, belt);
   for (const y of [belt - 1.45, belt]) s.box(TRIM, 0, front / 2, width + 0.8, front + 0.9, y, y + 0.35);
+  // Repeated blocks under the projecting ledge cast separate shadows at walking distance.
+  for (let x = -half + 0.5; x < half; x += 0.64) s.box(SAND, x, front + 0.16, 0.39, 0.4, belt - 0.43, belt);
   // The circular tholos, projecting cornice, conical cap and urn.
   const rings = [[belt, 0.87], [crown - 1, 0.87], [crown - 0.7, 1.12], [crown, 1.16],
     [crown + 0.4, 1.22], [height - 3.8, 0.23], [height - 3, 0.2], [height - 2, 0.37],
     [height - 1.3, 0.37], [height - 0.7, 0.18], [height, 0.1]];
   s.skin(stone, rings.map(([y, r]) => round(drum * r, y, 28, 0, front * 0.5)));
+  for (const y of [crown - 0.75, crown + 0.33, height - 3.7]) {
+    const radius = drum * (y > crown + 1 ? 0.33 : 1.24);
+    s.skin(TRIM, [y, y + 0.22].map((h) => round(radius, h, 28, 0, front * 0.5)));
+  }
   for (const angle of [-1.3, -0.59, 0.59, 1.3]) {
     column(s, sin(angle) * drum, front * 0.5 + cos(angle) * drum, belt, crown - 1, drum * 0.14, stone);
   }
@@ -127,7 +152,8 @@ function tombs(origin) {
       lintel(top);
     };
     const door = (x, w, y, h) => s.box(DARK, x, 0.06, w, 0.24, y, y + h);
-    cliff(s, Math.max(33, width + 7), height + 1, 24);
+    // The four chambers share a continuous ridge behind their different rooflines.
+    cliff(s, width + 7, Math.max(height + 1, 34), 24, 84);
     s.box(name === "palace" ? SAND : ROSE, 0, -2.5, width, 5, -20, height);
     s.box(RED, 0, 1, width + 1, 2.5, -22, 0);
     if (name === "urn") {
@@ -193,6 +219,36 @@ function doorArch(s, x, z, y, r) {
   }
 }
 
+// The upper gallery cuts across earlier rock chambers. Wrap the cut around the
+// rear seats, leaving the two ends open above the arched passages.
+function theaterRock(s, point, radius, rim) {
+  const layers = [-42, 0, 2, 6, 9, 10, 13, 17, 18, 22, 26, 29, -42];
+  const edge = (i, j) => {
+    const taper = Math.min(1, i / 14, (64 - i) / 14);
+    const rise = layers[j] * (layers[j] < 0 ? 1 : taper);
+    const back = j === layers.length - 1;
+    const depth = back ? 24 : Math.max(0, layers[j] - 8) * 0.63;
+    const rough = j > 3 ? noise(i / 2, j * 0.5) * 4 : 0;
+    const y = rim + rise + (j > 5 && !back ? noise(i / 2, 2) * 6 : 0);
+    return point(radius + depth + rough, i, y);
+  };
+  for (let i = 0; i < 64; i++) {
+    for (let j = 1; j < layers.length; j++) {
+      s.quad(beds[j % beds.length], edge(i + 1, j - 1), edge(i, j - 1), edge(i, j), edge(i + 1, j));
+    }
+    if ([20, 23, 27, 30, 33, 37, 42].includes(i)) {
+      const cut = (k, y) => point(radius - 0.12, k, rim + y);
+      const sill = i === 27 ? 0 : 2.3;
+      s.quad(DARK, cut(i + 1.5, sill), cut(i, sill), cut(i, 4.3), cut(i + 1.5, 4.3));
+    }
+  }
+  for (const end of [0, 64]) {
+    const side = layers.map((_, j) => edge(end, j));
+    if (end === 64) side.reverse();
+    for (let j = 2; j < side.length; j++) s.tri(RED, side[0], side[j - 1], side[j]);
+  }
+}
+
 function theater() {
   const s = shape(), floor = 9.5, inner = 12.3, outer = 41.5;
   const aisle = 1.2, tread = (outer - inner - 2 * aisle) / 45;
@@ -217,6 +273,7 @@ function theater() {
     }
     s.quad(RED, point(outer, i, -12), point(outer, i + 1, -12), point(outer, i + 1, y), point(outer, i, y));
   }
+  theaterRock(s, point, outer, floor + 45 * 0.44);
   // The stage foundation extends below the low side of the slope. Broken columns flank three entrances.
   s.box(ROSE, 0, 6.2, 52, 12.42, -14, floor - 0.04);
   s.box(SAND, 0, 15.7, 50, 7, -14, floor + 1.2);
@@ -249,8 +306,78 @@ function temple() {
   }
   s.box(wall, 0, -12, 23, 2, podium, podium + 14);
   for (const x of [-9, 0, 9]) s.box(wall, x, -12, 5, 2, podium + 14, podium + 17);
+  // Stagger surviving courses along the broken parapet and return the
+  // horizontal string course around the back of the sanctuary.
+  s.box(band, 0, -12, 25, 2.6, podium + 4, podium + 4.6);
+  for (let i = -11; i <= 11; i++) {
+    const top = podium + (Math.abs(i) <= 2 || Math.abs(i) >= 7 ? 17 : 14);
+    const courses = Math.floor(noise(i, 4) * 4);
+    for (let j = 0; j < courses; j++) {
+      s.box(wall, i, -12, 0.97, 1.9 - 0.23 * j, top + j * 0.42, top + (j + 1) * 0.42);
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 8; i++) {
+      const x = side * (7 + 3 * noise(i, side)), z = -2 + 6 * noise(i, 3);
+      s.box(i % 2 ? wall : band, x, z, 1.15, 0.86, podium, podium + 0.25 + noise(i, 2));
+    }
+  }
   for (const x of [-9, -3, 3, 9]) s.skin(band, [round(1.15, podium, 16, x, 11), round(1.15, podium + 0.6, 16, x, 11)]);
   return s.turn(180 - 17);
+}
+
+// Local +Z runs down to the Colonnaded Street, 6.2 degrees east of north.
+// The two OSM outlines meet at z = -32. The upper terrace clears the high
+// southeast corner and stands 25 m above the street at the central stair.
+function greatTemple() {
+  const s = shape(), wall = "ashlar #bb8265", paving = "stone #e1c6a2";
+  const court = 6, upper = 21;
+  function stairs(x, front, depth, width, foot, top, count) {
+    for (let i = 0; i < count; i++) {
+      const z = front - (i + 0.5) * depth / count;
+      s.box(SAND, x, z, width, depth / count + 0.02, -9, foot + (top - foot) * (i + 1) / count);
+    }
+  }
+  s.box(wall, 0, -6, 56, 52, -9, court - 0.32);
+  s.box(paving, 0, -6, 56, 52, court - 0.32, court);
+  stairs(0, 32, 12, 11, -4, court, 36);
+  for (const side of [-1, 1]) {
+    const x = 16.5 * side;
+    s.box(wall, x, 26, 22, 12, -9, 0.5);
+    for (const z of [20.6, 26, 31.4]) s.box(wall, x, z, 22, 1.1, 0.5, 2.3);
+    s.box(wall, 27 * side, 26, 1.2, 12, 0.5, 2.7);
+    // Low bases on the west. The surviving eastern shafts vary in height.
+    for (let row = 0; row < 3; row++) {
+      for (let i = 0; i < 12; i++) {
+        const axis = side * (17 + 4 * row), z = 17 - i * 3.9;
+        const rise = side < 0 ? 0.8 + 6.8 * noise(i, row + 6) : 0.35;
+        s.skin(ROSE, [round(0.82, court, 10, axis, z), round(0.82, court + 0.24, 10, axis, z),
+          round(0.62, court + 0.3, 10, axis, z), round(0.57, court + rise, 10, axis, z)]);
+      }
+    }
+  }
+  s.box(wall, 0, -37, 56, 10, -6, 13);
+  stairs(2, -26, 6, 12, court, 13, 23);
+  stairs(2, -37, 5, 10, 13, upper, 25);
+  s.box(wall, 0, -66.5, 56, 49, -4, upper);
+  // The surviving walls flank the small auditorium in the upper precinct.
+  for (const x of [-10, -6, 12, 16]) s.box(wall, x, -61, 1.3, Math.abs(x - 3) > 10 ? 31 : 23, upper, upper + 2.8);
+  for (const [z, span] of [[-77, 20], [-82, 20], [-48, 10]]) s.box(wall, 3, z, span, 1.1, upper, upper + 2);
+  for (const x of [-9, -1, 7, 15]) column(s, x, -44, upper, upper + 5, 0.88, SAND);
+  const at = (r, i, y) => [3 + r * cos(i * PI / 24), y, -56 - r * sin(i * PI / 24)];
+  for (let i = 0; i < 24; i++) {
+    for (let j = 0; j < 8; j++) {
+      const r = 3 + j * 0.65, level = upper + j * 0.37;
+      if (j === 7) s.quad(wall, at(8.2, i, upper), at(8.2, i + 1, upper), at(8.2, i + 1, level + 0.37), at(8.2, i, level + 0.37));
+      if (i === 0 || i === 23) {
+        const end = i === 0 ? 0 : 24, a = i === 0 ? r : r + 0.65, b = i === 0 ? r + 0.65 : r;
+        s.quad(wall, at(a, end, upper), at(b, end, upper), at(b, end, level + 0.37), at(a, end, level + 0.37));
+      }
+      s.quad(RED, at(r, i, level), at(r, i, level + 0.37), at(r, i + 1, level + 0.37), at(r, i + 1, level));
+      s.quad(SAND, at(r, i, level + 0.37), at(r + 0.65, i, level + 0.37), at(r + 0.65, i + 1, level + 0.37), at(r, i + 1, level + 0.37));
+    }
+  }
+  return s.turn(180 - 6.2);
 }
 
 const models = [
@@ -264,10 +391,12 @@ const models = [
     "The mapped semicircle has 45 rows, two walkways and seven stairways. The level orchestra is raised 9.5 m above the center of the sloping terrain grid to clear the uphill edge. Row rise, stage fragments and arches are estimates."],
   ["qasr-al-bint", "w115512688", [30.329483, 35.440129], temple,
     "The podium top is 5 m above the map center ground instead of the real 3 m so the uphill corner clears the slope. The walls start there. Their broken profiles, stair treads, interior partitions and column bases are estimated."],
+  ["great-temple", "w115512705", [30.328813, 35.442349], greatTemple,
+    "The upper terrace is 25 m above the Colonnaded Street. The two precincts and auditorium follow OSM ways 115512705, 115512708 and 206387879. Surviving shafts, courses, seat rows and intermediate stair heights are estimated."],
 ];
 for (const [id, building, at, draw, notes] of models) {
   if (wanted && wanted !== id) continue;
-  const { name } = place.landmarks.find((l) => l.id === building);
+  const name = id === "great-temple" ? "Great Temple" : place.landmarks.find((l) => l.id === building).name;
   const out = mkdtempSync(join(tmpdir(), "petra-")), file = join(out, "model.glb");
   try {
     writeFileSync(file, glb(draw(at)));
