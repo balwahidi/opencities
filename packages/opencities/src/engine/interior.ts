@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadAvatar } from "./explore/avatar.ts";
-import { backOf, EYES, tilted, type View, zoomed } from "./explore/views.ts";
+import { backOf, EYES, pulled, type Spin, spinFrom, tilted, turned, type View } from "./explore/views.ts";
 import type { buildLight } from "./light.ts";
 import { cameraAt, keepIn, lightsOf, type RoomFile } from "./room.ts";
 
@@ -53,21 +53,21 @@ export async function interiorOf(room: RoomFile, url: string, folder: string, av
 
   const at = new THREE.Vector3(room.start.at[0], 0, -room.start.at[1]), held = new Set<string>(), aim = new THREE.Vector3(), size = new THREE.Vector2();
   let yaw = (-room.start.facing * Math.PI) / 180, turn = yaw + Math.PI, pitch = -0.08, view: View = "behind", sideways = 0, forward = 0, gone = false;
-  const spin = { yaw: 0, pitch: 0, far: 4.6 };
+  let spin: Spin = { yaw: 0, pitch: 0, far: 4.6, eyes: false };
   return {
     scene, camera, held, at,
     /** A thumb stick, from -1 to 1 each way. */
     push(x: number, y: number) { sideways = x; forward = y; },
     look(dx: number, dy: number) {
-      if (view === "orbit") { spin.yaw -= dx * 0.005; spin.pitch = tilted(view, spin.pitch + dy * 0.004); return; }
+      if (view === "orbit") { spin = turned(spin, dx, dy); return; }
       yaw -= dx * 0.005; pitch = tilted(view, pitch + dy * 0.004);
     },
-    zoom(by: number) { if (view === "orbit") spin.far = Math.min(60, zoomed(spin.far, by)); },
+    zoom(by: number) { if (view === "orbit") { spin = pulled(spin, by); spin.far = Math.min(60, spin.far); } },
     view: () => view,
     setView(next: View) {
-      if (next === "orbit" && view !== "orbit") { held.clear(); sideways = forward = 0; Object.assign(spin, { yaw, pitch: tilted("orbit", Math.max(0.12, pitch)), far: 4.6 }); }
+      if (next === "orbit" && view !== "orbit") { held.clear(); sideways = forward = 0; spin = spinFrom(view, yaw, pitch, 4.6); }
+      else pitch = tilted(next, pitch);
       view = next;
-      pitch = tilted(view, pitch);
     },
     step(dt: number) {
       if (gone) return;
@@ -90,10 +90,10 @@ export async function interiorOf(room: RoomFile, url: string, folder: string, av
       // A tall screen needs a wider look to show the room.
       camera.fov = camera.aspect < 1 ? 80 : 65;
       camera.updateProjectionMatrix();
-      if (view === "first") {
+      if (view === "first" || (still && spin.eyes)) {
         person.group.visible = false;
         camera.position.set(at.x, EYES.standing, at.z);
-        const [x, y, z] = backOf(yaw, pitch);
+        const [x, y, z] = still ? backOf(spin.yaw, spin.pitch) : backOf(yaw, pitch);
         camera.lookAt(at.x - x, EYES.standing - y, at.z - z);
         return;
       }

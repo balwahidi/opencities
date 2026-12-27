@@ -355,7 +355,11 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
   };
 
   const treeStyle = conifers ? "#define CONIFERS\n" : "";
-  let brush: { shapes: ReturnType<typeof treeShapes>; materials: THREE.ShaderMaterial[] } | undefined;
+  /** How trees are drawn close by and far away. Made at the first use, when everything the photos need is there. */
+  let bark: THREE.ShaderMaterial[] | undefined;
+  const barkOf = () => { if (!bark) owned.push(...(bark = [0, 1].map((simple) => new THREE.ShaderMaterial({ defines, vertexShader: treeStyle + treeVertex, fragmentShader: treeFragment, uniforms: { ...light, ...uniforms, uGrown: trees, uWalker: grove.uWalker, uSimple: { value: simple } } })))); return bark; };
+  const brushOf = () => { const shapes = treeShapes(conifers); owned.push(shapes); return { shapes, materials: barkOf() }; };
+  let brush: ReturnType<typeof brushOf> | undefined;
   /** Plants a list of trees in short steps, and says how to take them away again. */
   const planting = (list: Int16Array) => {
     const groups = new Map<string, number[]>(), own: Cell[] = [];
@@ -367,11 +371,7 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
       const variation = scenery ? treeVariation(list[i], list[i + 1]) : (i * 0.137) % 1;
       groups.get(key)!.push(x, z, list[i + 2] / 10, variation);
     } };
-    if (!brush) {
-      brush = { shapes: treeShapes(conifers), materials: [0, 1].map((simple) => new THREE.ShaderMaterial({ defines, vertexShader: treeStyle + treeVertex, fragmentShader: treeFragment, uniforms: { ...light, ...uniforms, uGrown: trees, uWalker: grove.uWalker, uSimple: { value: simple } } })) };
-      owned.push(brush.shapes, ...brush.materials);
-    }
-    const { shapes, materials } = brush;
+    const { shapes, materials } = (brush ??= brushOf());
     const grow = (key: string, numbers: number[]) => {
       const [cx, cz] = key.split(",").map((n) => (Number(n) + 0.5) * CELL), spots = new Float32Array(numbers);
       const under = new Float32Array((numbers.length / 4) * 3), middle = ground(cx, cz);
@@ -429,6 +429,8 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
   return {
     uniforms,
     defines,
+    /** Trees and their shadows as a shape that shows nothing, so the graphics chip can prepare them before the first one is planted. */
+    sample(nothing: THREE.BufferGeometry) { const shadow = shadowOf(treeStyle + treeShadowVertex, nothing, trees); shadow.removeFromParent(); return [new THREE.Mesh(nothing, barkOf()[0]), shadow]; },
     small,
     grove,
     trees: () => streaming ? streaming.trees() : planted,

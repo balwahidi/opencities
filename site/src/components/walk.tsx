@@ -2,12 +2,12 @@
 import { useHere } from "./here";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { isGear, isRide, type Landmark, nextView, type PaintName, PAINTS, type View, type Way, WAYS } from "opencities/engine";
+import { isGear, isRide, type Landmark, type PaintName, PAINTS, type View, type Way, WAYS } from "opencities/engine";
 import { type CityView, type Options, neighborsOf, type Region, regions, type ShopCard, type Shown } from "opencities/engine";
 import { fullName, type Listed } from "@/lib/brand";
-import type { Key } from "@/lib/language";
+import { type Key, localeOf, unitsOf } from "@/lib/language";
 import { track } from "@/lib/analytics";
-import { type Close, goLive, type Invited, inviteLink, leaveRoom, LIVE, type Live, rememberLive, type Rides, roomNow, wantsLive } from "@/lib/live";
+import { type Close, goLive, type Invited, inviteLink, leaveRoom, LIVE, type Live, type Person, rememberLive, type Rides, roomNow, wantsLive } from "@/lib/live";
 import { EMOJI, OUTFITS, PEOPLE } from "opencities-live/rules";
 import { closes } from "@/lib/roaming";
 import type { Step } from "./guide";
@@ -146,7 +146,7 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
   const names = useMemo(() => t("walk.names").split("|"), [t]), [title, setTitle] = useState<number | null>(null), called = useRef("");
   called.current = title === null ? "" : names[title] ?? "";
   /** Other people here: the connection, whether someone wants it, how many are here, and the list of emoji. */
-  const live = useRef<Live | null>(null), [social, setSocial] = useState(true), [here, setHere] = useState<number | null>(null), [full, setFull] = useState(false), [emoji, setEmoji] = useState(false), standing = useRef(areaId);
+  const live = useRef<Live | null>(null), [social, setSocial] = useState(true), [here, setHere] = useState<number | null>(null), [full, setFull] = useState(false), [emoji, setEmoji] = useState(false), [crowd, setCrowd] = useState(false), standing = useRef(areaId);
   if (step === "walk") { mingles.current = social; ridden.current = { way, coat }; }
   /** Choosing another avatar while roaming. Holds what they wear now, in case they change their mind. */
   const [dressing, setDressing] = useState<{ person: string; outfit: Outfit; title: number | null } | null>(null), pausedNow = useRef(paused);
@@ -165,7 +165,9 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
       // The invitation was older than 10 minutes, so they roam with everybody instead.
       ended: () => { leaveRoom(); setLapsed(true); setTimeout(() => setLapsed(false), 6000); setSocial(true); void meet(true); } });
   };
-  const mingle = () => { const on = !social; setSocial(on); rememberLive(on); setFull(false); setEmoji(false); void meet(on); area.current?.focus({ preventScroll: true }); };
+  const mingle = () => { const on = !social; setSocial(on); rememberLive(on); setFull(false); setEmoji(false); void meet(on); };
+  /** Goes to someone else here, from their dot on the map or from the list. */
+  const join = async (id: string) => { if (room.current || entering === "loading" || !(await live.current?.go(id))) return; setCrowd(false); setBig(false); setShop(null); area.current?.focus({ preventScroll: true }); };
   useEffect(() => {
     if (step !== "walk") return;
     const look = setInterval(() => { const next = live.current?.close()[0] ?? null; setClose((had) => (had?.id === next?.id && had?.ask === next?.ask && had?.offer === next?.offer ? had : next)); }, 700);
@@ -183,6 +185,7 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
     const link = inviteLink(`${location.origin}${location.pathname}`, { at: p.at, y: p.y, facing: p.yaw }, room ?? null);
     let copied = true;
     try { await navigator.clipboard.writeText(link); } catch { copied = false; }
+    setCrowd(false);
     setShared({ link, copied, brief: !social, at: performance.now() });
     area.current?.focus({ preventScroll: true });
   };
@@ -194,12 +197,14 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
     who.setView(to);
     viewNow.current = to;
     setView(to);
-    if (to === "orbit") { setTray(false); setEmoji(false); setShop(null); setBig(false); setShared(null); setHelp(false); onClose(); }
+    if (to === "orbit") { setTray(false); setEmoji(false); setCrowd(false); setShop(null); setBig(false); setShared(null); setHelp(false); onClose(); }
     area.current?.focus({ preventScroll: true });
   };
-  const turnView = () => see(nextView(viewNow.current));
-  /** What the next press on the eye does, for its label. */
-  const nextLook = t(({ behind: "walk.view.first", first: "walk.view.photo", orbit: "walk.close" } as const)[view]);
+  /** The view to go back to after taking pictures. */
+  const beforePhoto = useRef<View>("behind");
+  const takePhoto = () => { if (viewNow.current === "orbit") return see(beforePhoto.current); beforePhoto.current = viewNow.current; see("orbit"); };
+  /** Through their eyes, or from behind. Pictures have a button of their own. */
+  const turnView = () => { if (viewNow.current === "orbit") return takePhoto(); see(viewNow.current === "first" ? "behind" : "first"); };
   const [saving, setSaving] = useState<"idle" | "busy" | "failed">("idle");
   const goIn = async () => {
     const view = city.current;
@@ -211,7 +216,7 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
       if (!made) return;
       room.current = made;
       setIndoors(true); setSaving("idle"); setView("behind"); viewNow.current = "behind";
-      setTray(false); setEmoji(false); setShop(null); setBig(false); setShared(null); setHelp(false); onClose();
+      setTray(false); setEmoji(false); setCrowd(false); setShop(null); setBig(false); setShared(null); setHelp(false); onClose();
     } catch (error) { console.error(error); setEntering("failed"); }
   };
   const goOut = () => {
@@ -378,6 +383,7 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
       // Space still presses a button someone has moved to.
       if (e.code === "Space" && e.target instanceof HTMLButtonElement) return;
       if (e.code === "KeyV") { e.preventDefault(); if (!e.repeat) eyes.current(); return; }
+      if (e.code === "KeyP") { e.preventDefault(); if (!e.repeat) camera.current(); return; }
       // While the camera circles them, nothing moves them.
       if (viewNow.current === "orbit") return;
       if (room.current) { if (KEYS[e.code]) { e.preventDefault(); room.current.held.add(KEYS[e.code]); } return; }
@@ -394,16 +400,16 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
     return () => { removeEventListener("keydown", leave); removeEventListener("keydown", down); removeEventListener("keyup", up); removeEventListener("blur", stop); };
   }, [step]);
 
-  const eyes = useRef(turnView);
-  eyes.current = turnView;
+  const eyes = useRef(turnView), camera = useRef(takePhoto);
+  eyes.current = turnView; camera.current = takePhoto;
   /** Closes what is open, one thing at a time. It never ends avatar mode. */
   const escape = useRef(() => {});
   escape.current = () => {
     if (paused) return;
-    if (viewNow.current === "orbit") return see("behind");
+    if (viewNow.current === "orbit") return takePhoto();
     if (room.current) return inside.current.goOut();
-    const what = closes({ avatars: dressing !== null, invitation: shared !== null, emoji, rides: tray, shop: shop !== null, page: reading, map: big, full: filled });
-    if (what) ({ avatars: undress, invitation: () => setShared(null), emoji: () => setEmoji(false), rides: () => setTray(false), shop: () => setShop(null), page: onClose, map: () => setBig(false), full: onFull })[what]();
+    const what = closes({ avatars: dressing !== null, invitation: shared !== null, people: crowd, emoji, rides: tray, shop: shop !== null, page: reading, map: big, full: filled });
+    if (what) ({ avatars: undress, invitation: () => setShared(null), people: () => { setCrowd(false); area.current?.focus({ preventScroll: true }); }, emoji: () => setEmoji(false), rides: () => setTray(false), shop: () => setShop(null), page: onClose, map: () => setBig(false), full: onFull })[what]();
   };
   // Nobody walks on behind the list of cities, and the keys work again when it closes.
   useEffect(() => { if (step !== "walk") return; if (paused || dressing) { mover()?.held.clear(); mover()?.push(0, 0); } else area.current?.focus({ preventScroll: true }); }, [paused, dressing, step]);
@@ -432,7 +438,7 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
   const spotOf = (e: React.PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2] as const; };
   const shopAt = (e: React.PointerEvent) => me.current?.shop(...spotOf(e)) ?? null;
   /** A shop's sign first, then the building. Anywhere else closes what was open. */
-  const tap = (e: React.PointerEvent) => { const found = shopAt(e); setShop(found); setTray(false); setEmoji(false); if (!found) city.current?.tap(...spotOf(e)); };
+  const tap = (e: React.PointerEvent) => { const found = shopAt(e); setShop(found); setTray(false); setEmoji(false); setCrowd(false); if (!found) city.current?.tap(...spotOf(e)); };
   /** What is going on with rides, and what someone can do about it. Both people must want it, and either can end it. */
   const yes = () => live.current?.answer(true), no = () => live.current?.answer(false), off = () => live.current?.off();
   type Press = [label: string, press: () => void, main?: boolean];
@@ -516,8 +522,13 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
       {/* On a phone inside a building they stand in a column, clear of the stick. */}
       <div className={`absolute right-3 bottom-12 z-30 flex gap-2 max-lg:bottom-16 ${indoors && !photo ? "max-lg:flex-col max-lg:items-end" : ""}`}>
         {indoors && !photo && <button onClick={goOut} title="Esc" className={round}><Back />{t("walk.exit")}</button>}
-        <button onClick={turnView} title={photo ? "Esc" : "V"} className={round}><Icon path={photo ? CROSS : EYE} />{nextLook}</button>
-        <button onClick={() => void save()} disabled={saving === "busy"} className={`${round} bg-[#f3c56b]! text-black`}><Icon path={CAMERA} />{t("walk.photo.save")}</button>
+        {photo ? <>
+          <button onClick={takePhoto} title="Esc" className={round}><Icon path={CROSS} />{t("walk.close")}</button>
+          <button onClick={() => void save()} disabled={saving === "busy"} className={`${round} bg-[#f3c56b]! text-black`}><Icon path={CAMERA} />{t("walk.photo.save")}</button>
+        </> : <>
+          <button onClick={turnView} aria-pressed={view === "first"} title="V" className={`${round} ${view === "first" ? "text-[#f3c56b]" : ""}`}><Icon path={EYE} />{t("walk.view.first")}</button>
+          <button onClick={takePhoto} title="P" className={round}><Icon path={CAMERA} />{t("walk.view.photo")}</button>
+        </>}
       </div>
       {saving === "failed" && <p role="alert" className="absolute inset-x-6 top-1/3 mx-auto w-fit glass rounded-lg px-4 py-2 text-[15px]">{t("walk.failed")}</p>}
     </>
@@ -537,11 +548,12 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
       </button>
       {/* On a computer, the panel beside the city has a large button for this. */}
       <button onClick={() => onStep(null)} title={t("walk.leave")} className={`${TOP} max-lg:-order-1 lg:hidden`}><span className="text-[18px] leading-5"><Back /></span><span className={LABEL}>{t("walk.leave")}</span></button>
-        {LIVE && <button onClick={mingle} onMouseDown={(e) => e.preventDefault()} aria-label={`${t(social ? "live.public" : "live.private")}${social && here && here > 1 ? `, ${count("live.here", here)}` : ""}${social && full ? `, ${t("live.full")}` : ""}. ${t(social ? "live.public.note" : "live.private.note")}`} title={t(social ? "live.public.note" : "live.private.note")} className={TOP}>
+        {LIVE && <button onClick={() => { setShared(null); setCrowd(!crowd); }} onMouseDown={(e) => e.preventDefault()} aria-expanded={crowd} aria-label={`${t(social ? "live.public" : "live.private")}${here && here > 1 ? `, ${count("live.here", here)}` : ""}${social && full ? `, ${t("live.full")}` : ""}`} title={t("live.who")} className={TOP}>
           <Seen on={social} />
-          <span className={`${LABEL} ${social && full ? "max-lg:hidden" : ""}`}>{t(social ? "live.public" : "live.private")}{social && here !== null && here > 1 && <span className="lg:hidden"> · {here}</span>}</span>
+          <span className={`${LABEL} ${social && full ? "max-lg:hidden" : ""}`}>{t(social ? "live.public" : "live.private")}{here !== null && here > 1 && <span className="lg:hidden"> · {here}</span>}</span>
           {social && full && <span role="status" className={`${LABEL} lg:border-s lg:border-white/40 lg:ps-2`}>{t("live.full")}</span>}
-          {social && here !== null && here > 1 && <span className="border-s border-white/40 ps-2 max-lg:hidden">{count("live.here", here)}</span>}
+          {here !== null && here > 1 && <span className="border-s border-white/40 ps-2 max-lg:hidden">{count("live.here", here)}</span>}
+          <svg className={`shrink-0 max-lg:hidden ${crowd ? "rotate-180" : ""}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.400" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 9l7 7 7-7" /></svg>
         </button>}
         {LIVE && here !== null && <button onClick={invite} onMouseDown={(e) => e.preventDefault()} aria-label={t("invite")} title={t("invite.note")} className={TOP}>
           {/* A person and a plus. */}
@@ -550,8 +562,9 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
         </button>}
       </div>
       {dressing && chooser}
-      {door && !big && !driving && !hovering && !high && !ride.aboard && <button onClick={() => void goIn()} disabled={entering === "loading"} title="Enter" className="absolute inset-x-0 top-[28%] z-30 mx-auto min-h-12 w-fit max-w-[calc(100%-2rem)] rounded-lg bg-[#f3c56b] px-6 text-lg font-semibold text-black shadow-2xl hover:brightness-105 disabled:opacity-60">{entering === "loading" ? t("walk.loading") : t("walk.enter", { name: door.name })}</button>}
+      {door && !crowd && !big && !driving && !hovering && !high && !ride.aboard && <button onClick={() => void goIn()} disabled={entering === "loading"} title="Enter" className="absolute inset-x-0 top-[28%] z-30 mx-auto min-h-12 w-fit max-w-[calc(100%-2rem)] rounded-lg bg-[#f3c56b] px-6 text-lg font-semibold text-black shadow-2xl hover:brightness-105 disabled:opacity-60">{entering === "loading" ? t("walk.loading") : t("walk.enter", { name: door.name })}</button>}
       {door && entering === "failed" && <p role="alert" className="absolute inset-x-6 top-1/3 z-30 mx-auto w-fit glass rounded-lg px-4 py-2 text-[15px]">{t("walk.failed")}</p>}
+      {LIVE && crowd && <Crowd live={live} social={social} connected={here !== null} still={ride.aboard !== null} onSocial={(on) => { if (on !== social) mingle(); }} onGo={join} onClose={() => { setCrowd(false); area.current?.focus({ preventScroll: true }); }} />}
       {/* The key starts the animation again on every press. */}
       {shared && <div key={shared.at} role="status" className="shared absolute top-16 left-3 max-lg:top-17 z-40 flex w-[min(17rem,calc(100%-1.5rem))] items-start gap-2.5 rounded-xl bg-white py-2.5 px-3 text-start text-black shadow-2xl">
         {shared.copied && <svg width="30" height="30" viewBox="0 0 30 30" fill="none" className="shrink-0" aria-hidden><circle className="shared-ring" cx="15" cy="15" r="13" fill="#1d8a4e" /><path className="shared-tick" d="m9 15.500 4.200 4.200L21.500 11" pathLength="1" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>}
@@ -567,9 +580,10 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
         {card.buttons.map(([label, press, main]) => <button key={label} onClick={() => { press(); area.current?.focus({ preventScroll: true }); }} onMouseDown={(e) => e.preventDefault()} className={`min-h-11 rounded-lg px-3 font-semibold ${main ? "bg-[#f3c56b] text-black hover:brightness-105" : "bg-white/20 hover:bg-white/30"}`}>{label}</button>)}
       </div>}
       {/* Among the small buttons with the weather, so the buttons for moving stay few. */}
-      {vrSlot && createPortal(<button onClick={turnView} onMouseDown={(e) => e.preventDefault()} aria-label={nextLook} title={`${nextLook} (V)`} className={`grid size-11 touch-manipulation place-items-center ${view === "first" ? "text-[#f3c56b]" : ""}`}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={EYE} /></svg>
-      </button>, vrSlot)}
+      {vrSlot && createPortal(<>
+        <button onClick={turnView} onMouseDown={(e) => e.preventDefault()} aria-pressed={view === "first"} aria-label={t("walk.view.first")} title={`${t("walk.view.first")} (V)`} className={`grid size-11 touch-manipulation place-items-center ${view === "first" ? "text-[#f3c56b]" : ""}`}><Icon path={EYE} /></button>
+        <button onClick={takePhoto} onMouseDown={(e) => e.preventDefault()} aria-label={t("walk.view.photo")} title={`${t("walk.view.photo")} (P)`} className="grid size-11 touch-manipulation place-items-center"><Icon path={CAMERA} /></button>
+      </>, vrSlot)}
       {vr !== "none" && vrSlot && createPortal(<button onClick={() => void wear()} disabled={vr === "loading"} aria-label={t(vr === "loading" ? "walk.vr.loading" : "walk.vr")} title={t("walk.vr")} className="grid size-11 place-items-center">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={vr === "loading" ? "animate-pulse" : ""} aria-hidden><path d={VR} /></svg>
       </button>, vrSlot)}
@@ -580,7 +594,7 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
       {vr === "failed" && <p role="alert" className="absolute inset-x-6 top-1/3 mx-auto w-fit glass rounded-lg px-4 py-2 text-[15px]">{t("walk.failed")}</p>}
       {help && !guided && !shop && !card && <p role="note" className={`pointer-events-none absolute inset-x-3 mx-auto w-fit ${LIVE ? "top-32 max-w-[max(17rem,calc(100%-24rem))] max-lg:top-48 max-lg:max-w-full" : "top-3 max-w-[calc(100%-30rem)]"} glass rounded-lg px-4 py-2 text-center text-[15px] pointer-coarse:hidden`}>{t(driving ? (way === "coupe" ? "walk.keys.drive" : "walk.keys.ride") : "walk.keys")}</p>}
       {help && !guided && !big && !shop && !card && <p role="note" className={`pointer-events-none absolute inset-x-6 top-48 mx-auto hidden w-fit landscape:max-lg:top-17 landscape:max-lg:right-3 ${starred ? "landscape:max-lg:left-94" : "landscape:max-lg:left-76"} lg:landscape:top-32 lg:landscape:max-w-[calc(100%-25rem)] glass rounded-lg px-4 py-2 text-center text-[15px] pointer-coarse:block`}>{t(driving ? (way === "coupe" ? "walk.touch.drive" : "walk.touch.ride") : "walk.touch")}</p>}
-      <SmallMap key={`${areaId} ${areas.length}`} next={neighborsOf(areas, areaId).map((a) => ({ id: a.id, name: places.find((p) => p.id === a.id)?.name ?? a.name, center: a.center }))} onLeave={leave} city={city} big={big} onBig={(to) => { setBig(to); if (!to) area.current?.focus({ preventScroll: true }); }} />
+      <SmallMap key={`${areaId} ${areas.length}`} next={neighborsOf(areas, areaId).map((a) => ({ id: a.id, name: places.find((p) => p.id === a.id)?.name ?? a.name, center: a.center }))} onLeave={leave} onPerson={join} city={city} big={big} onBig={(to) => { setBig(to); if (!to) area.current?.focus({ preventScroll: true }); }} />
       {shop && !big && <Shop key={shop.id} shop={shop} onClose={() => { setShop(null); area.current?.focus({ preventScroll: true }); }} />}
       {!big && <Stick onMove={(x, y) => me.current?.push(x, y)} />}
       {!big && <div role="group" aria-label={t("walk.moves")} className="absolute right-3 bottom-12 z-30 flex gap-2 pointer-coarse:right-4 pointer-coarse:bottom-14 pointer-coarse:grid pointer-coarse:auto-rows-fr pointer-coarse:grid-cols-2">
@@ -670,13 +684,48 @@ export function Shop({ shop, over = false, onClose }: { shop: ShopCard; /** Over
   );
 }
 
+/** Who else is here, nearest first when it opens, and whether others can see you. Choosing someone goes to them. */
+function Crowd({ live, social, connected, still, onSocial, onGo, onClose }: { live: RefObject<Live | null>; social: boolean; connected: boolean; /** On someone's ride, who decides where it goes. */ still: boolean; onSocial: (on: boolean) => void; onGo: (id: string) => Promise<void>; onClose: () => void }) {
+  const { t, language } = useText(), [people, setPeople] = useState<Person[]>([]), [going, setGoing] = useState("");
+  useEffect(() => {
+    // Everybody keeps their place in the list while it is open, so nobody moves away from under a finger.
+    const order = new Map<string, number>(), look = () => { const all = live.current?.people() ?? []; for (const p of all) if (!order.has(p.id)) order.set(p.id, order.size); setPeople(all.sort((a, b) => order.get(a.id)! - order.get(b.id)!)); };
+    look();
+    const every = setInterval(look, 1000);
+    return () => clearInterval(every);
+  }, [live, social, connected]);
+  const number = new Intl.NumberFormat(localeOf(language), { maximumFractionDigits: 1 }), seconds = new Intl.NumberFormat(localeOf(language), { style: "unit", unit: "second" }), [m, km] = unitsOf(language);
+  const far = (n: number) => (n < 1000 ? `${number.format(Math.max(5, Math.round(n / 5) * 5))} ${m}` : `${number.format(n / 1000)} ${km}`);
+  return (
+    <section aria-label={t("live.who")} className="ph-no-capture absolute top-16 left-3 z-50 flex max-h-[calc(100%-5rem)] w-[min(20rem,calc(100%-1.5rem))] flex-col rounded-xl bg-white p-3 text-start text-black shadow-2xl max-lg:top-17">
+      <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">{t("live.who")}</h2>
+        <button onClick={onClose} aria-label={t("walk.close")} className="-my-2 -me-2 grid size-11 place-items-center rounded-lg hover:bg-black/6"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg></button></div>
+      <div role="group" aria-label={t("privacy.live")} className="mt-2 grid shrink-0 grid-cols-2 gap-2">
+        {[true, false].map((on) => <button key={String(on)} onClick={() => onSocial(on)} aria-pressed={social === on} className={`flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-[15px] font-medium ${social === on ? "bg-[#f3c56b]" : "bg-black/6 hover:bg-black/12"}`}><Seen on={on} />{t(on ? "live.public" : "live.private")}</button>)}
+      </div>
+      <p className="mt-1.5 text-[13px] leading-snug">{t(social ? "live.public.note" : "live.private.note")}</p>
+      {connected && !people.length && <p role="status" className="mt-3 text-[15px]">{t("live.alone")}</p>}
+      {people.length > 0 && <ul className="-mx-1 mt-2 min-h-0 overflow-y-auto">
+        {people.map((p) => (
+          <li key={p.id}><button disabled={still || p.mine || p.rest > 0 || going !== ""} onClick={() => { setGoing(p.id); void onGo(p.id).finally(() => setGoing("")); }} aria-label={t("live.go", { name: p.name })} title={t("live.go", { name: p.name })} className="flex min-h-13 w-full touch-manipulation items-center gap-3 rounded-lg px-1 text-start enabled:hover:bg-black/6 disabled:opacity-55">
+            <img src={`${FOLDER}/looks/${p.avatar.split("+")[0]}.jpg`} alt="" width={40} height={40} className="size-10 shrink-0 rounded-full object-cover" />
+            <span className="min-w-0 flex-1 truncate text-[16px] font-medium">{p.name}</span>
+            <span className={`shrink-0 text-[14px] tabular-nums ${going === p.id ? "animate-pulse" : ""}`}>{p.rest > 0 ? seconds.format(p.rest) : far(p.far)}</span>
+            <svg className="shrink-0 rtl:-scale-x-100" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12h14M12.500 5.500 19 12l-6.500 6.500" /></svg>
+          </button></li>
+        ))}
+      </ul>}
+    </section>
+  );
+}
+
 /** Where you are, in the corner. Choosing a street goes there, and a larger map reaches the whole city. */
-function SmallMap({ next, onLeave, city, big, onBig }: { /** Cities someone can go on to. */ next: { id: string; name: string; center: [number, number] }[]; /** Goes to a spot on another map. */ onLeave: (at: [number, number], city?: string) => void; city: RefObject<CityView | null>; big: boolean; onBig: (to: boolean) => void }) {
-  const { t } = useText(), canvas = useRef<HTMLCanvasElement>(null), map = useRef<Awaited<ReturnType<CityView["map"]>>>(null), change = useRef(onBig), cities = useRef(next), leave = useRef(onLeave), size = useRef(big);
-  change.current = onBig; leave.current = onLeave;
+function SmallMap({ next, onLeave, onPerson, city, big, onBig }: { /** Goes to someone whose dot was chosen. */ onPerson: (id: string) => void; /** Cities someone can go on to. */ next: { id: string; name: string; center: [number, number] }[]; /** Goes to a spot on another map. */ onLeave: (at: [number, number], city?: string) => void; city: RefObject<CityView | null>; big: boolean; onBig: (to: boolean) => void }) {
+  const { t } = useText(), canvas = useRef<HTMLCanvasElement>(null), map = useRef<Awaited<ReturnType<CityView["map"]>>>(null), change = useRef(onBig), cities = useRef(next), leave = useRef(onLeave), person = useRef(onPerson), size = useRef(big);
+  change.current = onBig; leave.current = onLeave; person.current = onPerson;
   useEffect(() => {
     let gone = false;
-    city.current?.map(canvas.current!, () => { if (size.current) change.current(false); }, cities.current, (at, to) => leave.current(at, to)).then((m) => { if (gone) return m?.remove(); map.current = m; if (size.current) m?.big(true); });
+    city.current?.map(canvas.current!, () => { if (size.current) change.current(false); }, cities.current, (at, to) => leave.current(at, to), (id) => person.current(id)).then((m) => { if (gone) return m?.remove(); map.current = m; if (size.current) m?.big(true); });
     return () => { gone = true; map.current?.remove(); map.current = null; };
   }, [city]);
   useEffect(() => { if (size.current === big) return; size.current = big; map.current?.big(big); }, [big]);

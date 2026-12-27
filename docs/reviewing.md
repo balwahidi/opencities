@@ -56,7 +56,11 @@ The order matters: when two of them pull against each other, the higher one wins
 - [ ] A normal city needs no speed test of your own when it changes nothing shared, and both of these are about three quarters of each limit or less: the sizes that GitHub measured, and the contributor's own speed numbers for the newest map
   - Find the sizes under **Sizes** in the pull request's checks. They only inform you and never block a merge. GitHub's computers have no graphics card, so they can't say how fast a place opens or whether it freezes
   - If GitHub measured nothing, for example because the check still waits for an approval, the contributor's table is enough
-- [ ] A change to the whole site and a very big city, such as Paris or London, always get a speed test on a Mac
+- [ ] A change to the whole site and a very big city, such as Paris or London, always get a speed test on a Mac, and it covers a first visit too:
+  - **No extra runs.** Of the two runs before, one is a normal visit and one a first visit, with `FIRST=1` in front of `npm run speed`. The same goes for the two runs after, in the same order. A new city has only the two after
+  - **Compare like with like:** the first visit before with the first visit after, and the normal one with the normal one. A first visit usually freezes for longer, so comparing it with a normal one says nothing
+  - **The longest freeze stays under 200 ms on a first visit too.** The other limits are for a normal visit. The command checks all of them every time, so on a first visit look only at the freeze
+  - Some live cities are over that today, such as Warsaw with 261 to 276 ms (2026-12-27). Until that is fixed, a change must not make their first visit worse. After that, the limit counts for them too, and this line goes
 - [ ] The place is within the size limits, which `npm run check` measures
 
 ### 4. True to the real place
@@ -244,7 +248,7 @@ Don't repeat what the command already did:
 | Step | How much |
 | --- | --- |
 | The pictures in the report | Look once at the sheet, and at a single picture only when something on it looks odd. The command flies the tour, so open Chrome only if it fails, or the change touches the tour or the viewer |
-| Speed | Only for a city or the whole site, never for a building. `npm run review` measures once, and a normal city needs no more when GitHub's sizes and the contributor's numbers are well within the limits. Any other speed test is two runs before and two after, as "Speed" above says |
+| Speed | Only for a city or the whole site, never for a building. `npm run review` measures once, and a normal city needs no more when GitHub's sizes and the contributor's numbers are well within the limits. Any other speed test is two runs before and two after. For the whole site or a very big city, one of each two is a first visit, as "Speed" above says |
 | Checks before the push | Skip them if they passed on a `main` from the last hour and the newest `main` merges without conflicts. GitHub runs them again on `main` |
 | Names of private people | Act on one you notice: take out the name and address, and list the home's map id under `"private"` in `place.json`, so a rebuild keeps them out. Don't search the files for them. The command finds phone numbers and email addresses |
 

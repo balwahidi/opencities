@@ -8,7 +8,7 @@ export type { ShopCard } from "./explore/shops.ts";
 export { isGear, isRide, PAINTS, SEATS, shared, wayOf, WAYS } from "./explore/kit.ts";
 export type { PaintName, Way } from "./explore/kit.ts";
 export { ME } from "./explore/others.ts";
-export { nextView, type View } from "./explore/views.ts";
+export type { View } from "./explore/views.ts";
 export { neighborsOf, regions, type Region, type Shown } from "./regions.ts";
 export { type Time } from "./light.ts";
 export { STYLES } from "./styles.ts";

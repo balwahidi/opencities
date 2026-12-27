@@ -19,6 +19,8 @@ export const STYLES: Record<string, Look> = {
   budapest: { walls: ["#d8c49c", "#cdb78e", "#ddd2ba", "#c4b299", "#bfb8a8", "#d4bfa3", "#b99f7f"], roofs: ["#98938b", "#827f7c", "#b1aca2"], ground: "#a19a8d", road: "#646467", green: "#5f7a46", tiles: ["#8f5743", "#9c614a", "#7c4e40", "#6d625c"], glass: 0.3, photo: 0.3 },
   // Red and brown Georgian brick, yellow brick, gray granite and limestone, painted render and some blue-gray glass, with slate roofs.
   dublin: { walls: ["#8f5745", "#a06a52", "#b39b78", "#a9a69d", "#cfc8b8", "#7e5648", "#c4b69c"], roofs: ["#83868a", "#979692", "#6a6f75"], ground: "#9e9b93", road: "#606165", green: "#5b7d45", tiles: ["#575c63", "#646a70", "#4d535a", "#73675f"], glass: 0.45 },
+  // Red and brown brick under dark Staffordshire tiles.
+  potteries: { walls: ["#8b5642", "#9c6149", "#7a4c3d", "#b7a48b", "#a56e55", "#c9bfae"], roofs: ["#7d7f80", "#94928d", "#62676b"], ground: "#9f9b92", road: "#5f6064", green: "#5f7d47", tiles: ["#565b60", "#5d5855", "#6f5548", "#4d5257"], glass: 0.4 },
   // Pale tile, mortar and concrete, with gray roof decks, and dark or blue-gray tiles on small houses.
   tokyo: { walls: ["#dcd3c3", "#b8b2a7", "#c6a98a", "#e6e1d6", "#9c7a64", "#cdbb9e"], roofs: ["#b0aea6", "#8d938e", "#c9c5ba"], ground: "#a5a197", road: "#5f6165", green: "#5c7a47", tiles: ["#565b61", "#636a72", "#4e5a68", "#6e6a66"], glass: 0.5 },
   // Low wooden houses in brown and gray, pale plaster and newer beige tile, under dark gray roof tiles, between green hills.
@@ -59,6 +61,10 @@ export const STYLES: Record<string, Look> = {
   samui: { walls: ["#ece7dc", "#ded3bf", "#f0ede6", "#d3cabb", "#e2cfb2", "#c8c6be"], roofs: ["#b6b1a6", "#9a9790", "#cbc6ba"], ground: "#a19c7e", road: "#66676a", green: "#50793d", tiles: ["#a8603f", "#925743", "#7d6a5c", "#7b7d7e", "#9c6f54"], wild: "#4b6e3a", glass: 0.25, rock: "#97918a", clear: 30_000 },
   // Buff and gray local stone, cream and pastel plaster stained by the monsoon, and pale concrete towers, with clay tiles on old houses.
   mumbai: { walls: ["#d8cbb2", "#c4b193", "#dcd6ca", "#b9a88f", "#cdb8a0", "#bfc0bb", "#d3bfa9"], roofs: ["#a39e95", "#8b8781", "#bbb5a9"], ground: "#a89f8f", road: "#646467", green: "#5b7a42", tiles: ["#9c5c46", "#8a5342", "#a66a50", "#7b6257"], glass: 0.3 },
+  // Whitewashed colonial plaster, warm cream and pastel stucco, and weathered concrete, under red Mangalore clay tiles and gray flat roofs, among deep green coastal palms and backwater trees.
+  kochi: { walls: ["#ece7dc", "#e2d4ba", "#d9c6a6", "#e8e3d9", "#d4c3b2", "#c9cbc6", "#dfd1be"], roofs: ["#a9a49b", "#8d8a84", "#c0bbb0"], ground: "#9c9478", road: "#626467", green: "#4e7a3d", tiles: ["#a5533c", "#914836", "#b2654c", "#8c8983", "#a8a39a", "#7c6052"], wild: "#4d733d", glass: 0.25 },
+  // Whitewashed plaster, warm cream and laterite-tinted stucco, and weathered concrete, under red Mangalore clay tiles and gray flat roofs, among Malabar coastal palms and green laterite hills.
+  kozhikode: { walls: ["#ece7dc", "#e2d4ba", "#d9c5a4", "#e8e3d9", "#d4bfa8", "#c9cbc6", "#dfc9b2"], roofs: ["#a8a39a", "#8d8983", "#bfb9ae"], ground: "#9a9176", road: "#626467", green: "#4e7a3d", tiles: ["#a5523b", "#904735", "#b2644b", "#8c8983", "#a7a299", "#7c5e50"], wild: "#4d733d", glass: 0.22 },
   // Cream and pale stone-colored panels, sand plaster and blue-green glass, with gray and rust metal roofs on dry steppe ground.
   astana: { walls: ["#ddd3bf", "#cdbfa6", "#e6e0d3", "#c2a98c", "#b7bbb8", "#a98873", "#8fa6ac"], roofs: ["#a3a19c", "#87898a", "#c3c0b8"], ground: "#aca48f", road: "#646669", green: "#6c7f4c", tiles: ["#8a4f42", "#5f6f7a", "#6d7470", "#9a6550"], glass: 0.5 },
   // Pale and ocher plaster, light gray panel concrete and blue-gray glass, with gray roof decks, and clay tiles in the Old Town.

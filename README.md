@@ -102,7 +102,7 @@ Your copy keeps every map file itself, and needs no storage or keys. It works wi
 Every city and park uses the same viewer, so these rules apply to all of them:
 
 - **Show the first view first.** A map is cut into squares. The ones in view load first, the rest follow, and nothing off screen is drawn. This happens by itself for every place.
-- **Stay within the limits.** On a phone, a place opens in about 2 seconds without freezing, and takes at most 250 MB of graphics memory and 150 MB of page memory. `npm run speed -- fr/paris` measures it, and `npm run check` refuses a place that takes too much graphics memory.
+- **Stay within the limits.** On a phone, a place should open in about 2 seconds, never freeze for longer than 0.2 seconds, also on someone's first visit, and take at most 250 MB of graphics memory and 150 MB of page memory. `npm run speed -- fr/paris` measures it, with `FIRST=1` in front for a first visit, and `npm run check` refuses a place that takes too much graphics memory.
 - **Never trade looks for speed.** Pictures before and after a speed change must match.
 - **Keep the whole place light.** Its map, photos and trees add up to at most 10 MB. `npm run check` measures it.
 - **Add as much detail as you like.** People see it up close, and a simple version from far away. Add a landmark with `npm run landmark`, which makes a light shape for the map and a detailed one that waits until someone comes near.

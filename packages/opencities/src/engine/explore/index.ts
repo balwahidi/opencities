@@ -7,9 +7,10 @@ import type { Deck, DeckPaths } from "../hills.ts";
 import { pick, type Solid } from "../pick.ts";
 import { type Body, stopsOf } from "../traffic.ts";
 import { loadAvatar } from "./avatar.ts";
+import { besideOf } from "./beside.ts";
 import { aboveHead, bubbleOf, fits, labelOf } from "./bubble.ts";
 import { lampOf } from "./lamp.ts";
-import { type Host, type Other, othersOf } from "./others.ts";
+import { type Host, ME, type Other, othersOf } from "./others.ts";
 import { isGear, isRide, type PaintName, type RideName, type Way } from "./kit.ts";
 import { loadRide, type Ride } from "./rides/index.ts";
 import { pavedOn, worldOf } from "./collide.ts";
@@ -29,7 +30,7 @@ import { streetNear } from "./street-near.ts";
 import { leavesOf } from "./leaves.ts";
 import { streetsOf } from "./streets.ts";
 import { PACE, type Roam, strideOf } from "./headset.ts";
-import { backOf, EYES, tilted, type View, zoomed } from "./views.ts";
+import { backOf, EYES, pulled, type Spin, spinFrom, tilted, turned, type View } from "./views.ts";
 
 export type StreetLoading = {
   /** Prepare the whole neighborhood at a snapped destination before moving there. */
@@ -80,7 +81,7 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
   let aboard: { id: string; seat: number } | null = null;
   /** How they are seen. While the camera circles them, `spin` holds where it is, apart from where they look. */
   let view: View = "behind";
-  const spin = { yaw: 0, pitch: 0, far: 4.6 };
+  let spin: Spin = { yaw: 0, pitch: 0, far: 4.6, eyes: false };
   /** Circling is for pictures, so nobody moves. Someone on another's ride still goes where it goes. */
   const still = () => view === "orbit";
   /** The light on everybody, what this person says, and the other people here, once there are any. */
@@ -305,6 +306,39 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
     face(x: number, z: number) { if (!driving && !roam && !aboard && Math.hypot(x - at.x, z - at.z) > 1) { yaw = Math.atan2(at.x - x, at.z - z); turn = yaw + Math.PI; drive.set(0, turn); } },
     /** Goes to a spot in the air and hovers there. */
     async soar(to: { x: number; z: number; high: number; facing: number }) { if (roam || aboard || !await go(to.x, to.z, true)) return false; aloft(to.high, to.facing); return true; },
+    /** Goes to someone who is here, once: a few steps in front of them, looking at them, and in the air if they fly. */
+    async visit(id: string) {
+      const find = () => others?.everybody().find((o) => o.id === id && o.on !== ME);
+      let to = find();
+      if (!to || roam || aboard || closed()) return false;
+      finish(false);
+      const move = ++moving;
+      if (street && !await street.prepare(to.x, to.z)) return false;
+      if (closed() || move !== moving || roam || aboard) return false;
+      // They may have moved while the streets around them loaded. If they went far, the spot that is ready is still where they just were.
+      const now = find();
+      if (now && Math.hypot(now.x - to.x, now.z - to.z) < 40) to = now;
+      refresh(to.x, to.z);
+      // Someone in the middle of a small jump is met on the ground.
+      const under = world.floor(to.x, to.y, to.z);
+      to = { ...to, air: to.air && to.y - under > 6 };
+      if (!to.air) to.y = under;
+      const spot = besideOf(to, (p) => { world.push(p, RADIUS, TALL); p.x = Math.max(-reach, Math.min(reach, p.x)); p.z = Math.max(-reach, Math.min(reach, p.z)); return world.floor(p.x, p.y, p.z); });
+      const facing = Math.atan2(to.x - spot.x, to.z - spot.z) - Math.PI;
+      at.set(spot.x, spot.y, spot.z);
+      if (to.air) aloft(to.y, facing, true);
+      else {
+        yaw = facing; turn = yaw + Math.PI; pitch = 0.12; rising = above = pace = onward = 0; air = soaring = high = diving = pack = false;
+        drive.set(0, turn);
+        if (driving) drive.settle(at, turn);
+        say();
+      }
+      // They look at each other, seen a little from the side, so nobody hides the other.
+      yaw += 0.35; alone = HAND;
+      away = driving ? 8 : 4.6;
+      street?.placed();
+      return true;
+    },
     /** Where the person looks: 0 is north, and it grows toward the west. */
     facing: () => yaw,
     /** How fast they really move over the ground, in meters per second. */
@@ -386,6 +420,8 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
     part(id?: string) { if (id === undefined) others?.clear(); else others?.remove(id); },
     /** Someone got on another person's ride, or on this person's with `ME`, or off with null. */
     seat(id: string, on: string | null, seat = 0) { others?.ride(id, on, seat); },
+    /** Everybody else on this map, with where they are and how far that is in meters. */
+    everybody: () => (others?.everybody() ?? []).map((o) => ({ ...o, /** On this person's own ride. */ mine: o.on === ME, far: Math.hypot(o.x - at.x, o.y - at.y, o.z - at.z) })),
     /** Everybody within so many meters, nearest first, with what they ride. */
     nearby: (reach: number) => others?.near(reach) ?? [],
     /** Gets on someone's ride, who takes this person along from then on, or off it with null: on the ground where they are, or hovering in the air. */
@@ -452,11 +488,11 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
     /** Puts someone with a headset down where they pointed. */
     land(spot: Landing) { if (!ready()) return; at.set(spot.x, spot.y, spot.z); pack = air = soaring = high = false; rising = 0; say(); },
     look(dx: number, dy: number) {
-      if (still()) { spin.yaw -= dx * 0.005; spin.pitch = tilted(view, spin.pitch + dy * 0.004); return; }
+      if (still()) { spin = turned(spin, dx, dy); return; }
       alone = HAND; yaw -= dx * 0.005; pitch = tilted(view, pitch + dy * 0.004);
     },
     /** Brings the circling camera nearer or farther, by a factor. */
-    zoom(by: number) { if (still()) spin.far = zoomed(spin.far, by); },
+    zoom(by: number) { if (still()) spin = pulled(spin, by); },
     view: () => view,
     /** Changes how they are seen. Circling them holds them right where they are, in midair too. A headset has its own. */
     setView(next: View) {
@@ -465,10 +501,11 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
         finish(false);
         held.clear(); sideways = forward = pace = onward = rising = swift = 0; diving = false;
         drive.set(0, turn);
-        Object.assign(spin, { yaw, pitch: tilted("orbit", Math.max(0.12, pitch)), far: Math.max(4.6, away) });
+        spin = spinFrom(view, yaw, pitch, Math.max(4.6, away));
       }
+      // After a picture, they look the way they did before.
+      else pitch = tilted(next, pitch);
       view = next;
-      pitch = tilted(view, pitch);
       say();
     },
     /** Moves the person one step, and puts the camera behind them. */
@@ -593,10 +630,10 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
       }
 
       const sitting = driving || Boolean(aboard);
-      if (view === "first") {
+      if (view === "first" || (still() && spin.eyes)) {
         aim.set(at.x, at.y + (driving && drive.cycling ? EYES.cycling : driving && now === "duck" ? EYES.duck : sitting ? EYES.sitting : EYES.standing), at.z);
         eye.copy(aim);
-        const [bx, by, bz] = backOf(yaw, pitch);
+        const [bx, by, bz] = still() ? backOf(spin.yaw, spin.pitch) : backOf(yaw, pitch);
         camera.position.copy(eye);
         camera.near = 0.15;
         camera.updateProjectionMatrix();
