@@ -329,7 +329,7 @@ function temple() {
 // Local +Z runs down to the Colonnaded Street, 6.2 degrees east of north.
 // The two OSM outlines meet at z = -32. The upper terrace clears the high
 // southeast corner and stands 25 m above the street at the central stair.
-function greatTemple() {
+function greatTemple(origin) {
   const s = shape(), wall = "ashlar #bb8265", paving = "stone #e1c6a2";
   const court = 6, upper = 21;
   function stairs(x, front, depth, width, foot, top, count) {
@@ -377,7 +377,19 @@ function greatTemple() {
       s.quad(SAND, at(r, i, level + 0.37), at(r + 0.65, i, level + 0.37), at(r + 0.65, i + 1, level + 0.37), at(r, i + 1, level + 0.37));
     }
   }
-  return s.turn(180 - 6.2);
+  // Anchor at street level. standing() sinks corners at or below 0.3 m,
+  // which would bury the first flight if measured from the court center.
+  const [east, north] = spot([30.328813, 35.442349]), [e, n] = spot(origin);
+  const lift = ground([east, north]) - ground([e, n]);
+  s.turn(180 - 6.2);
+  for (const vertices of s.sets.values()) {
+    for (let i = 0; i < vertices.length; i += 3) {
+      vertices[i] += (east - e) / 2;
+      vertices[i + 1] += lift;
+      vertices[i + 2] += (n - north) / 2;
+    }
+  }
+  return s;
 }
 
 // Selected OSM track vertices in meters east and north of the Treasury.
@@ -490,7 +502,7 @@ const models = [
     "The mapped semicircle has 45 rows, two walkways and seven stairways. The level orchestra is raised 9.5 m above the center of the sloping terrain grid to clear the uphill edge. Row rise, stage fragments and arches are estimates."],
   ["qasr-al-bint", "w115512688", [30.329483, 35.440129], temple,
     "The podium top is 5 m above the map center ground instead of the real 3 m so the uphill corner clears the slope. The walls start there. Their broken profiles, stair treads, interior partitions and column bases are estimated."],
-  ["great-temple", "w115512705", [30.328813, 35.442349], greatTemple,
+  ["great-temple", "w115512705", [30.329099, 35.442385], greatTemple,
     "The upper terrace is 25 m above the Colonnaded Street. The two precincts and auditorium follow OSM ways 115512705, 115512708 and 206387879. Surviving shafts, courses, seat rows and intermediate stair heights are estimated.", "Great Temple"],
   ["siq", "w659361292", [30.322104, 35.455845], (at) => canyon(at, siq, 5),
     "The sandstone walls follow the mapped main track. Widths are exaggerated near the Treasury to keep the camera clear. Heights and erosion are estimated.", "The Siq"],
