@@ -380,6 +380,105 @@ function greatTemple() {
   return s.turn(180 - 6.2);
 }
 
+// Selected OSM track vertices in meters east and north of the Treasury.
+const siq = [
+  [42, 19], [69, 28], [90, 35], [103, 44], [117, 60], [131, 73], [156, 87], [175, 93],
+  [206, 97], [227, 95], [246, 90], [261, 82], [285, 60], [313, 17], [324, 1], [333, -1],
+  [342, 2], [372, 14], [388, 23], [397, 33], [402, 51], [403, 73], [410, 88], [427, 93],
+  [454, 95], [485, 110], [518, 121], [546, 125], [567, 122], [589, 113], [618, 93],
+  [637, 76], [666, 38], [697, -2], [705, -21], [702, -52], [703, -71], [710, -87],
+  [729, -112], [745, -119], [759, -114], [775, -96], [788, -80],
+];
+const outerSiq = [[5, 41], [-24, 58], [-50, 69], [-100, 95], [-141, 117], [-191, 151],
+  [-206, 165], [-215, 185], [-224, 201], [-236, 207], [-267, 216]];
+
+function canyon(origin, path, width) {
+  const s = shape(), center = spot(origin), [east, north] = spot([30.322076, 35.451525]);
+  const floor = ground(center), points = [];
+  for (let i = 1; i < path.length; i++) {
+    const [x, y] = path[i - 1], dx = path[i][0] - x, dy = path[i][1] - y;
+    const count = Math.ceil(Math.hypot(dx, dy) / 6);
+    for (let j = 0; j < count; j++) points.push([x + dx * j / count, y + dy * j / count]);
+  }
+  points.push(path.at(-1));
+  for (const sign of [-1, 1]) {
+    // Run both walls with the exposed face toward the path.
+    const line = sign === 1 ? points : points.toReversed();
+    let previous;
+    for (const [i, [x, y]] of line.entries()) {
+      const first = line[i - 1] ?? line[i], last = line[i + 1] ?? line[i];
+      const angle = Math.atan2(last[1] - first[1], last[0] - first[0]);
+      const taper = Math.min(1, (1 + Math.min(i, line.length - 1 - i)) / 5);
+      const high = taper * (31 + noise(x / 31, y / 38, sign) * 27 + noise(i, sign) * 7);
+      const base = ground([east + x * 2, north + y * 2]) - floor;
+      const point = (d, h) => [x + (east - center[0]) / 2 - sin(angle) * d, base + h, (center[1] - north) / 2 - y - cos(angle) * d];
+      const gap = width + noise(x / 16, y / 14) * 3 + Math.max(0, 1 - x / 110) * (path === siq ? 13 : 0);
+      const side = [point(gap, -22)];
+      for (const fraction of [0, 0.12, 0.2, 0.23, 0.35, 0.49, 0.53, 0.69, 0.82, 0.91, 1]) {
+        const erosion = noise(i / 3, fraction * 7, sign) * 3 + 3 * fraction ** 3;
+        side.push(point(gap + erosion, high * fraction));
+      }
+      side.push(point(gap + 13, high * 0.93), point(gap + 28, high * 0.45), point(gap + 38, -26));
+      if (previous) {
+        for (let j = 1; j < side.length; j++) {
+          s.quad(beds[j % beds.length], previous[j - 1], side[j - 1], side[j], previous[j]);
+        }
+      }
+      if (!previous || i === line.length - 1) {
+        const end = previous ? side.toReversed() : side;
+        for (let j = 2; j < end.length; j++) s.tri(RED, end[0], end[j - 1], end[j]);
+      }
+      previous = side;
+    }
+  }
+  return s;
+}
+
+function facades() {
+  const s = shape();
+  cliff(s, 79, 23, 25, 104);
+  for (let i = 0; i < 7; i++) {
+    const x = (i - 3) * 10.6, foot = 4 + noise(i, 4) * 3, top = foot + 9 + 6 * noise(i, 3);
+    s.box(ROSE, x, -3, 10.3, 7, -16, top);
+    frame(s, x, 0.65, 2.2, foot, foot + 4, DARK);
+    s.box(TRIM, x, 0.4, 10.5, 1.5, top - 0.7, top);
+    for (let j = -3; j <= 3; j++) s.box(ROSE, x + j * 1.5, 0, 0.84, 1.2, top, top + 0.9);
+  }
+  return s.turn(180 - 32);
+}
+
+function colonnade(origin) {
+  const s = shape(), [e, n] = spot(origin), base = ground([e, n]);
+  const angle = -7.7 * PI / 180;
+  // Each plinth follows the street's gradient independently.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 48; i++) {
+      const x = i * 5 - 117, z = side * 4.8;
+      const foot = ground([e + 2 * (x * cos(angle) + z * sin(angle)), n + 2 * (x * sin(angle) - z * cos(angle))]) - base;
+      const rise = noise(i, side);
+      if (rise < 0.25) continue;
+      s.box("ashlar #cd9571", x, z, 1.7, 1.7, foot - 1.6, foot + 0.42);
+      const drums = rise > 0.86 ? 8 : Math.floor(4 * rise);
+      for (let j = 0; j < drums; j++) {
+        const low = foot + 0.42 + j * 0.78;
+        s.skin(j % 2 ? SAND : ROSE, [round(0.55, low, 10, x, z), round(0.54, low + 0.78, 10, x, z)]);
+      }
+    }
+  }
+  return s.turn(-7.7);
+}
+
+function gate() {
+  const s = shape(), wall = "ashlar #c79277";
+  for (const x of [-7.2, -3.2, 3.2, 7.2]) {
+    s.box(wall, x, 0, 2.6, 5.4, -6, 1);
+    s.box(TRIM, x, 0, 2.8, 5.6, 1, 1.35);
+    s.box(wall, x, 0, 2.2, 4.8, 1.35, Math.abs(x) > 5 ? 4 : 6.2);
+    for (const side of [-1, 1]) column(s, x, side * 2.25, 1.35, 4, 0.36, SAND);
+  }
+  return s.turn(102);
+}
+
 const models = [
   ["treasury", "w488848937", [30.322076, 35.451525], () => carving(false),
     "The Treasury's 25 m wide, 39.5 m high facade extends past the small mapped chamber. The outcrop, portico, carving depth, urn and approach steps are approximations."],
@@ -392,16 +491,28 @@ const models = [
   ["qasr-al-bint", "w115512688", [30.329483, 35.440129], temple,
     "The podium top is 5 m above the map center ground instead of the real 3 m so the uphill corner clears the slope. The walls start there. Their broken profiles, stair treads, interior partitions and column bases are estimated."],
   ["great-temple", "w115512705", [30.328813, 35.442349], greatTemple,
-    "The upper terrace is 25 m above the Colonnaded Street. The two precincts and auditorium follow OSM ways 115512705, 115512708 and 206387879. Surviving shafts, courses, seat rows and intermediate stair heights are estimated."],
+    "The upper terrace is 25 m above the Colonnaded Street. The two precincts and auditorium follow OSM ways 115512705, 115512708 and 206387879. Surviving shafts, courses, seat rows and intermediate stair heights are estimated.", "Great Temple"],
+  ["siq", "w659361292", [30.322104, 35.455845], (at) => canyon(at, siq, 5),
+    "The sandstone walls follow the mapped main track. Widths are exaggerated near the Treasury to keep the camera clear. Heights and erosion are estimated.", "The Siq"],
+  ["outer-siq", "w1066887985", [30.323109, 35.450357], (at) => canyon(at, outerSiq, 12),
+    "The Outer Siq follows the mapped track north of the Treasury. The wall heights, widening and ledges are estimated.", "Outer Siq"],
+  ["street-facades", "w115515973", [30.324052, 35.447587], facades,
+    "Grouped silhouettes along the mapped necropolis. The number, height, thresholds, stepped crowns and relief are approximations.", "Street of Facades"],
+  ["colonnaded-street", "w115512703", [30.329119, 35.443276], colonnade,
+    "The avenue follows the mapped axis and gradient. Column spacing, surviving drums, bases and gaps are estimates.", "Colonnaded Street"],
+  ["temenos-gate", "w856899726", [30.329284, 35.442001], gate,
+    "The four piers span 17 m. Surviving heights, attached columns and base profiles are estimates.", "Temenos Gate"],
 ];
-for (const [id, building, at, draw, notes] of models) {
-  if (wanted && wanted !== id) continue;
-  const name = id === "great-temple" ? "Great Temple" : place.landmarks.find((l) => l.id === building).name;
+for (const [id, building, at, draw, notes, title] of models) {
+  if (wanted && !process.argv.slice(3).includes(id)) continue;
+  const name = title ?? place.landmarks.find((l) => l.id === building).name;
   const out = mkdtempSync(join(tmpdir(), "petra-")), file = join(out, "model.glb");
   try {
     writeFileSync(file, glb(draw(at)));
     await addLandmark(folder, file, {
       id, name, building, by, at, notes,
+      open: ["siq", "outer-siq", "colonnaded-street", "temenos-gate"].includes(id),
+      hollow: Boolean(title),
       source: "https://github.com/william-wei-zhu/opencities/blob/main/site/scripts/art/petra.mjs",
       license: "ODbL-1.0", credit: "OpenCities, Petra landmarks drawn in code",
     }, console.log);

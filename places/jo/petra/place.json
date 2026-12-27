@@ -104,7 +104,7 @@
       "name": "OpenCities, Petra landmarks drawn in code",
       "license": "ODbL-1.0",
       "url": "https://github.com/william-wei-zhu/opencities/blob/main/site/scripts/art/petra.mjs",
-      "used": "Shapes of the five tour landmarks and the Great Temple"
+      "used": "Shapes of the five tour landmarks, Siq, Outer Siq, Street of Facades, Great Temple, Colonnaded Street and Temenos Gate"
     }
   ]
 }
