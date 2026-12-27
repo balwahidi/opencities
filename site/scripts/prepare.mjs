@@ -16,6 +16,7 @@ import { shareDecks } from "./shared-decks.mjs";
 import { prepareScenery } from "./scenery.mjs";
 import { sendMaps } from "./maps.mjs";
 import { joined } from "./joined.mjs";
+import { sendCities } from "./cities.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), ".."), root = join(site, ".."), from = join(root, "places");
 const preview = process.argv.includes("--bay"), example = join(root, "examples/bay");
@@ -59,7 +60,7 @@ mkdirSync(to, { recursive: true });
 const { outputFiles: [engine] } = await build({ stdin: { contents: 'export { cut } from "./squares.ts"; export { smallOnes } from "./heavy.ts"; export { pack, packRows } from "./pack.ts"; export { applyEdits, howKnown, flatten } from "./data.ts"; export { STYLES } from "./styles.ts"; export { sizeOf } from "../weight.mjs"; export { planLights } from "./open-plan.ts"; export { shopList } from "../../../../site/src/lib/find.ts";', resolveDir: join(site, "../packages/opencities/src/engine"), loader: "ts" }, bundle: true, format: "esm", platform: "node", write: false });
 const { cut, smallOnes, pack, packRows, applyEdits, howKnown, flatten, STYLES, sizeOf, shopList, planLights } = await import(`data:text/javascript;base64,${Buffer.from(engine.contents).toString("base64")}`);
 const integrity = (data) => `sha256-${createHash("sha256").update(data).digest("base64")}`;
-const list = [], credits = {}, works = {}, sizes = {}, stops = {}, came = joined(root);
+const list = [], credits = {}, works = {}, sizes = {}, stops = {}, came = joined(root), known = [];
 // GitHub usernames ignore capitals, so the same person always lands on one line.
 const credit = (user, place, kind) => { const u = (credits[user.toLowerCase()] ??= { user, places: {} }), p = (u.places[place] ??= {}); p[kind] = (p[kind] ?? 0) + 1; return p; };
 /** Every contributed building and where its map is. A building on two maps, such as a bridge tower, looks the same on both. */
@@ -167,12 +168,14 @@ for (const [id, folder] of source) {
   for (const x of read("interiors")) credit(x.by, place.id, "buildings");
   // A landmark's 3D model counts as a building someone shaped. The most detailed one is named on their certificate.
   for (const m of read("models")) { const p = credit(m.by, place.id, "buildings"), sections = m.faces.reduce((n, f) => n + f.length, 0); if (sections > (p.best?.sections ?? 0)) p.best = { id: m.building, name: m.name, sections }; }
+  known.push({ id: place.id, name: place.name, center: place.center, wikidata: place.wikidata, walk: place.walk });
   list.push({ id: place.id, name: place.name, region: place.region, country: place.country, names: place.names, kind: place.kind, picture: existsSync(join(folder, "preview-small.webp")), center: place.center, added: place.added, joined: came[place.id], blossoms: place.blossoms, buildings: place.counts?.drawn ?? null, edits: own + edits.businesses.length });
 }
 const first = ["us/new-york", "us/chicago", "us/san-francisco", "us/washington", "us/scottsdale"], rank = (p) => { const i = first.indexOf(p.id); return i < 0 ? 99 : i; };
 if (!preview) {
   list.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   writeFileSync(join(to, "index.json"), JSON.stringify(list));
+  sendCities(join(site, "assets/cities"), join(to, "cities"), known);
   // Where every map is and how far it reaches, so roaming can go on into the next one.
   writeFileSync(join(to, "regions.json"), JSON.stringify(areas));
   // Each map also knows the ones right next to it, so the view goes on into them.

@@ -1,0 +1,70 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { getVercelOidcToken } from "@vercel/functions/oidc";
+import { SITE } from "./brand.ts";
+import { firestore } from "./firestore.ts";
+import { type Language, pathOf, textIn } from "./language.ts";
+import { letter } from "./mail.ts";
+import { clean, type Desk, oneClick, secretOf, tell } from "./wishes.ts";
+
+// Everything the city requests need from outside. Without these settings, as in forks and local copies, the feature is off and nothing is asked or kept.
+const { FIRESTORE_PROJECT: project, GOOGLE_AUDIENCE: audience, GOOGLE_ACCOUNT: account, RESEND_API_KEY: key, FIRESTORE_HOST: host, RESEND_HOST: post = "https://api.resend.com" } = process.env;
+
+/** A pass for the database that lasts an hour. Vercel vouches for this site, so there is no stored key that could leak. */
+let pass: { token: string; until: number } | null = null;
+async function google() {
+  if (host) return "owner"; // the emulator's
+  if (pass && pass.until > Date.now() + 60_000) return pass.token;
+  const ask = async (url: string, body: unknown, token?: string) => { const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) }, body: JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(10_000) }); if (!r.ok) throw new Error(`Google's sign-in answered ${r.status}`); return r.json(); };
+  const { access_token } = await ask("https://sts.googleapis.com/v1/token", { audience, grantType: "urn:ietf:params:oauth:grant-type:token-exchange", requestedTokenType: "urn:ietf:params:oauth:token-type:access_token", scope: "https://www.googleapis.com/auth/cloud-platform", subjectTokenType: "urn:ietf:params:oauth:token-type:jwt", subjectToken: await getVercelOidcToken() });
+  const { accessToken, expireTime } = await ask(`https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${account}:generateAccessToken`, { scope: ["https://www.googleapis.com/auth/datastore"] }, access_token);
+  pass = { token: accessToken, until: Date.parse(expireTime) };
+  return pass.token;
+}
+
+const read = async <T,>(file: string): Promise<T> => JSON.parse(await readFile(join(/*turbopackIgnore: true*/ process.cwd(), "public/places", file), "utf8")) as T;
+/** The cities people can ask for: the world's, without those on the map. */
+export const cities = async () => new Map((await read<[id: string, name: string, region: string, country: string][]>("cities/en.json")).map(([id, name, region, country]) => [id, { name, region, country }]));
+/** Which place on the map each city is. */
+export const arrived = () => read<Record<string, { id: string; name: string; at: [number, number] }>>("cities/here.json");
+async function nameOf(city: string, language: string) {
+  const own = language === "en" ? [] : await read<[string, string][]>(`cities/${language}.json`).catch(() => []);
+  return own.find(([id]) => id === city)?.[1] ?? (await cities()).get(city)?.name ?? (await arrived())[city]?.name ?? city;
+}
+
+let secret: string | null = null;
+/** Everything the city requests need, or nothing when this site doesn't take them. */
+export async function desk(): Promise<Desk | null> {
+  if (!project || !key || (!host && (!audience || !account))) return null;
+  const store = firestore(project, google, host);
+  secret ??= await secretOf(store);
+  const mine: Desk = {
+    store, secret, site: process.env.WISH_SITE ?? SITE, now: Date.now,
+    async send(m) {
+      const words = textIn((await import(`../i18n/${m.language}.json`)).default, m.language as Language), id = m.id.split("/")[1];
+      const r = await fetch(`${post}/emails`, {
+        method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000),
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": m.id },
+        body: JSON.stringify({ from: "OpenCities <hello@opencities.dev>", to: [m.to], ...letter(words, m.kind, await nameOf(m.city, m.language), { go: m.go, stop: m.stop, site: mine.site, place: m.kind === "live" ? (await arrived())[m.city]?.id : undefined }), headers: { "List-Unsubscribe": `<${oneClick(mine, id)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }),
+      });
+      // The same email went out before, only its words changed since.
+      if (r.status === 409 && (await r.clone().text()).includes("invalid_idempotent_request")) return true;
+      // Never the address: it would stay in the logs.
+      if (!r.ok) console.error(`Resend answered ${r.status} to a ${m.kind} email`);
+      return r.ok;
+    },
+  };
+  return mine;
+}
+
+/** Writes to everybody whose city went live, and deletes what is too old. */
+export async function round(d: Desk) {
+  const here = await arrived(), up = async (path: string) => { try { return (await fetch(d.site + path, { cache: "no-store", signal: AbortSignal.timeout(10_000) })).ok; } catch { return false; } };
+  const sent = await tell(d, async (city) => {
+    const place = here[city];
+    // Only when its page and its map answer, so nobody lands on a broken one. The link starts them on its streets.
+    if (!place || !(await up(pathOf(place.id))) || !(await up(`/places/${place.id}/place.json`))) return null;
+    return `${d.site}${pathOf(place.id)}?at=${place.at.map((n) => n.toFixed(6)).join(",")},0,0`;
+  });
+  return { sent, deleted: await clean(d) };
+}

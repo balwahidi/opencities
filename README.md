@@ -50,6 +50,17 @@ You can add:
 </script>
 ```
 
+Or build your own 3D world on a real city, with `npm install opencities three`:
+
+```js
+import { loadCity } from "opencities/three";
+
+const city = await loadCity("us/chicago", { at: [41.8789, -87.6359], radius: 1000 });
+scene.add(city.group); // your own three.js scene, in meters
+```
+
+The [package's page](packages/opencities/npm/README.md) shows the rest, including plain data for other tools. There are examples to copy for [three.js](examples/three), [React](examples/react) and [CesiumJS](examples/cesium).
+
 There is no key and no sign-up. If your site limits what it may load with a Content Security Policy, allow both `https://opencities.dev` and `https://maps.opencities.dev`, where the large map files are.
 
 - **Every place and its id:** `https://opencities.dev/places/index.json`

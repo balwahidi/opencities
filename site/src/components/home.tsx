@@ -442,7 +442,7 @@ export function Home({ places: all, id, page, building, touring, onGo }: { place
                 </div>
               </>
             )}
-            {panel === "add" && <ContributePanel subject={subject} places={places} />}
+            {panel === "add" && <ContributePanel subject={subject} places={places} onPick={add} />}
             {panel === "use" && <UsePanel place={place} />}
             {panel === "picked" && picked && <PickedPanel picked={picked} place={place}>{picked.type !== "business" && <TourNext place={tour.id} stops={tour.stops} id={picked.id} onAim={lead} onBadge={() => setParty({ id: tour.id, fresh: false })} />}</PickedPanel>}
             {panel === "home" && <Footer />}
