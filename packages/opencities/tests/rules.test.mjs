@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import sharp from "sharp";
-import { FURTHEST, qualifies, reachOf, slug } from "../src/builder/places.mjs";
+import { FURTHEST, isPark, qualifies, reachOf, slug } from "../src/builder/places.mjs";
 import { clearHaze, stepFor } from "../src/builder/ground.mjs";
 import { buildScene, halfOf, includeCompleted } from "../src/builder/scene.mjs";
 import { clip, join, landFrom } from "../src/builder/shapes.mjs";
@@ -22,6 +22,8 @@ test("the size rule", () => {
   assert.equal(reachOf({ kind: "city", population: 3e6 }), 6000);
   assert.equal(reachOf({ kind: "city", population: 5000 }), 1500);
   assert.equal(slug("São Paulo"), "sao-paulo");
+  assert.ok(isPark({ type: "protected_area", extratags: { boundary: "protected_area", protect_class: "22", heritage: "1", historic: "archaeological_site" } }));
+  assert.ok(!isPark({ type: "protected_area", extratags: { boundary: "protected_area", protect_class: "22" } }));
 });
 
 test("shapes are cut to the map", () => {
