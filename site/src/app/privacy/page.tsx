@@ -68,6 +68,8 @@ export default function Privacy() {
               <Point icon="press"><T k="privacy.wish.get" /></Point>
               <Point icon="people"><T k="privacy.wish.use" /></Point>
               <Point icon="forget"><T k="privacy.wish.keep" /></Point>
+              {process.env.NEXT_PUBLIC_WEEKLY === "1" && <Point icon="press"><T k="privacy.wish.week" /></Point>}
+              {process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN && process.env.NEXT_PUBLIC_POSTHOG_HOST && <Point icon="chart"><T k="privacy.wish.total" /></Point>}
               <Point icon="server"><T k="privacy.wish.host" links={{ a: "https://resend.com/legal/privacy-policy" }} /></Point>
             </ul>
           </Part>}

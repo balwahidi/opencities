@@ -95,7 +95,7 @@ const places = await listPlaces(); // [{ id: "us/new-york", name: "New York", ce
 - **The code** is under the MIT License. Commercial use is fine.
 - **The city data** is under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/), because it is built on OpenStreetMap. Commercial use is fine too. **Show the credit wherever people can see the city.** `city.credit` has it ready, and the finished map shows it by itself. If you publish an improved version of the data, share it under the same license.
 
-[How to credit OpenCities](https://github.com/william-wei-zhu/opencities/blob/main/ATTRIBUTION.md) covers games, pictures and videos.
+[How to credit OpenCities](https://github.com/william-wei-zhu/opencities/blob/main/ATTRIBUTION.md) covers games, pictures and videos. [Using OpenCities at a company](https://github.com/william-wei-zhu/opencities/blob/main/docs/companies.md) answers the questions a legal team asks.
 
 ## Add your city
 

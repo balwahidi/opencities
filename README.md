@@ -59,13 +59,13 @@ const city = await loadCity("us/chicago", { at: [41.8789, -87.6359], radius: 100
 scene.add(city.group); // your own three.js scene, in meters
 ```
 
-The [package's page](packages/opencities/npm/README.md) shows the rest, including plain data for other tools. There are examples to copy for [three.js](examples/three), [React](examples/react) and [CesiumJS](examples/cesium).
+The [package's page](packages/opencities/npm/README.md) shows the rest, including plain data for other tools. There are [examples](examples/README.md) to copy for [three.js](examples/three), [React](examples/react) and [CesiumJS](examples/cesium).
 
 There is no key and no sign-up. If your site limits what it may load with a Content Security Policy, allow both `https://opencities.dev` and `https://maps.opencities.dev`, where the large map files are.
 
 - **Every place and its id:** `https://opencities.dev/places/index.json`
 - **Controls:** pass `onReady: (city) => {}` to get `zoom`, `turn`, `tilt`, `reset`, `goTo([lat, lon])`, `select(buildingId)`, `weather("snow")` and `time("night")`. Pass `onPick: (picked) => {}` to know what someone clicked. `mountCity` returns a function that removes the city.
-- **Plain data:** `place.json`, `scene.json`, `facts.json` and `edits.json` in `https://opencities.dev/places/us/chicago/`. [AGENTS.md](AGENTS.md) explains the formats. Large files may answer with a redirect to `maps.opencities.dev`, so let your code follow it (`curl -L`). Keep starting from these addresses, because the folders on `maps.opencities.dev` get a new name whenever a place changes. `files` in a place's `place.json` always has the current one.
+- **Plain data:** `loadCityData` in the [package](packages/opencities/npm/README.md) reads it for you, in meters. The files themselves are `place.json`, `scene.json`, `facts.json` and `edits.json` in `https://opencities.dev/places/us/chicago/`. [AGENTS.md](AGENTS.md) explains the formats. Large files may answer with a redirect to `maps.opencities.dev`, so let your code follow it (`curl -L`). Keep starting from these addresses, because the folders on `maps.opencities.dev` get a new name whenever a place changes. `files` in a place's `place.json` always has the current one.
 
 To let your agent search the map, paste this:
 
@@ -132,6 +132,6 @@ Every city and park uses the same viewer, so these rules apply to all of them:
 
 ## Licenses
 
-The code is [MIT](LICENSE). The city data is mostly [ODbL](DATA-LICENSE.md): credit OpenStreetMap and OpenCities, and share improvements to the data under the same license. Keep the credit line that the viewer shows. [ATTRIBUTION.md](ATTRIBUTION.md) explains how to credit OpenCities.
+The code is [MIT](LICENSE). The city data is mostly [ODbL](DATA-LICENSE.md): credit OpenStreetMap and OpenCities, and share improvements to the data under the same license. Keep the credit line that the viewer shows. [ATTRIBUTION.md](ATTRIBUTION.md) explains how to credit OpenCities. **Using it at a company?** [Read what you can do and what you must do](docs/companies.md).
 
 Don't reuse the portraits of the core builders in `site/public/brand/builders`. They belong to the people in them and aren't covered by this repository's licenses.

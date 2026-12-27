@@ -15,6 +15,8 @@ export const PEOPLE = { values: { a: a.name, b: b.name, c: c.name, d: d.name }, 
 export const TAGLINE = "Build our cities in 3D, together.";
 export const SITE = "https://opencities.dev";
 export const REPO = "https://github.com/william-wei-zhu/opencities";
+/** For people who build their own things on our cities. See docs/package.md. */
+export const PACKAGE = "https://www.npmjs.com/package/opencities";
 export type Listed = { /** The days its cherry trees flower, for the button that brings them out. */ blossoms?: Blossoms; id: string; name: string; region: string | null; /** Only for finding it. Never shown. */ country: string; kind: "city" | "park"; center: [number, number]; buildings: number | null; edits: number; picture?: boolean; /** The day it was added. Older places have none. */ added?: string; /** The moment it went live, for places of the last two days. */ joined?: string; /** What other languages call it. */ names?: Record<string, { name: string; region?: string | null }>; /** Its usual name, when `name` is in another language. */ english?: string; /** Its region on the map, when `region` is in another language. */ state?: string | null };
 /** The place with its name and region in a language, or as they are on the map. */
 export const placeIn = (p: Listed, language: string): Listed => { const n = p.names?.[language]; return n ? { ...p, name: n.name, region: n.region ?? p.region, english: p.name, state: p.region } : p; };

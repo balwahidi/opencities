@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { type CityView, type Landmark, mountCity, type Options, type Picked, type Region, type ShopCard, type Shown, type Time } from "opencities/engine";
 import { Music } from "./music";
 import { NearButton, type OnNear, remember } from "./near";
+import { Weekly } from "./weekly";
 import { track } from "@/lib/analytics";
 import { fullName, type Listed, where } from "@/lib/brand";
 import { Divider, WIDTH } from "./divider";
@@ -439,6 +440,7 @@ export function Home({ places: all, id, page, building, touring, onGo }: { place
                   </div>
                   <Explorers />
                   <Contributors />
+                  <Weekly />
                 </div>
               </>
             )}

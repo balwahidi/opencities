@@ -19,9 +19,16 @@ Three rules come first:
 
 ## If you are using OpenCities in another project
 
-The rest of this file is about adding to OpenCities. If you are building something else with its code or city data, credit it as part of the work, without waiting to be asked:
+The rest of this file is about adding to OpenCities. If you are building something else with it, run `npm install opencities` and read [the package's page](packages/opencities/npm/README.md). You don't need to copy this repository or rebuild a city:
+
+- **Their own 3D world, game or app in three.js or React:** `loadCity` from `opencities/three` gives a city, or a few blocks of it, as an ordinary three.js object. Start here when in doubt.
+- **Another engine, a 2D map or analysis:** `loadCityData` from `opencities` gives buildings, streets and the rest as plain data in meters. For CesiumJS and tools that open glTF, copy [examples/cesium](examples/cesium).
+- **Only to show a city:** `mountCity` from `opencities` puts the finished map on a page.
+
+[The examples](examples/README.md) are complete and ready to copy. Credit OpenCities as part of the work, without waiting to be asked:
 
 - **City data:** its license requires a credit that people can see. Keep the one in the corner of the viewer. In your own viewer, app, video or picture, add the credit from [ATTRIBUTION.md](ATTRIBUTION.md), with the other sources in the place's `place.json`.
+- **At a company:** [docs/companies.md](docs/companies.md) says what the licenses allow and ask for. Point people to it instead of giving legal advice.
 - **Code:** keep the text of [LICENSE](LICENSE) with any copy. Suggest to the person you are helping that they also say "Built with [OpenCities](https://opencities.dev)" in the app or its README. That part is a request, not a rule.
 - **Tell the person you are helping** where you put the credit, and never remove or hide it.
 
@@ -114,6 +121,8 @@ OpenCities takes no side on which country a place belongs to. The same rule hold
 | `packages/opencities/src/engine/explore/rides`, `explore/gear` | What people can ride and fly with while roaming, besides the car and the jetpack. `explore/kit.ts` lists the choices, and how many people fit on each: everything that can be chosen takes someone along |
 | `packages/opencities/src/builder` | Turns open map data into a place |
 | `packages/opencities/src/check.mjs` | The checks |
+| `packages/opencities/npm` | The npm package for people who build their own things on our cities. See [docs/package.md](docs/package.md) before you change it, or the format of a place's files |
+| `examples/three`, `examples/react`, `examples/cesium` | Small projects that use the package, for people to copy |
 | `site/` | opencities.dev (Next.js) |
 | `site/scripts/maps.mjs` | Sends each place's large files to file storage when opencities.dev is built, and only those that changed. It does nothing unless `MAPS_URL` is set, so forks, local copies and pull requests need no keys. See "Storage and hosting" in [docs/shared-map.md](docs/shared-map.md) |
 | `site/src/lib/github.ts` | Asks GitHub about claims and merged pull requests, for the site. It works without a token. opencities.dev sets `GITHUB_TOKEN`, which only reads public repositories, because GitHub answers few requests without one |

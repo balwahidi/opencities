@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { LANGUAGES } from "@/lib/language";
 import { cities, desk, round } from "@/lib/wish-desk";
-import { addressOf, ask, firstThisHour, wanted } from "@/lib/wishes";
+import { addressOf, ask, firstThisHour, wanted, WEEKLY } from "@/lib/wishes";
 
 const no = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -25,6 +25,6 @@ export async function POST(request: Request) {
   // Only our own pages may ask, so another site can't do it in a visitor's name.
   if (request.headers.get("Sec-Fetch-Site") !== "same-origin" || Number(request.headers.get("Content-Length") ?? 0) > 1000) return no(403);
   const body = (await request.json().catch(() => null)) as { email?: unknown; city?: unknown; language?: unknown } | null, email = addressOf(body?.email), city = String(body?.city), language = String(body?.language);
-  if (!email || !Object.hasOwn(LANGUAGES, language) || !(await cities()).has(city)) return no(400);
+  if (!email || !Object.hasOwn(LANGUAGES, language) || (city === WEEKLY ? process.env.NEXT_PUBLIC_WEEKLY !== "1" : !(await cities()).has(city))) return no(400);
   try { return no((await ask(d, { email, city, language, from: request.headers.get("x-real-ip") ?? "" })) === "often" ? 429 : 202); } catch (e) { console.error("A city request:", e instanceof Error ? e.message : ""); return no(503); }
 }
