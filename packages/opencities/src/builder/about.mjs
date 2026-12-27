@@ -1,5 +1,5 @@
 // Everything the building panel says beyond facts.json: the address, opening hours, official record and website, and what is inside. Exa tells the rest live, in the visitor's language, so nothing here needs translating.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLOSED } from "../sources.mjs";
 import { areasFor } from "./areas.mjs";
@@ -14,6 +14,12 @@ export const pieceOf = (id) => Number(id.slice(-6).replace(/\D/g, "")) % PIECES;
 
 const web = (v) => { try { const u = new URL(v); return /^https?:$/.test(u.protocol) && !u.username && !CLOSED.test(u.hostname) ? u.href : undefined; } catch { return undefined; } };
 const tidy = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length)));
+
+const named = (folder, kind) => (existsSync(join(folder, kind)) ? readdirSync(join(folder, kind)).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(folder, kind, f), "utf8"))).filter((x) => x.name).map((x) => x.building ?? x.id) : []);
+/** The map ids of everything in a place that has a name: on the map, from a contributor, or as a landmark. */
+export const namedIn = (folder, place, facts) => new Set([...Object.keys(facts).filter((id) => facts[id].name), ...named(folder, "buildings"), ...named(folder, "models"), ...(place.landmarks ?? []).flatMap((l) => [l.id, ...(l.also ?? [])])]);
+/** No name, no address: a building without a name could be someone's home, so its address is never kept or sent. */
+export const withoutHomes = (buildings, names) => Object.fromEntries(Object.entries(buildings).map(([id, { address, ...rest }]) => [id, address && names.has(id) ? { address, ...rest } : rest]).filter(([, b]) => Object.keys(b).length));
 
 /** Someone's house. Its address isn't shown. */
 const HOME = /^(house|detached|semidetached_house|semi|terrace|bungalow|residential|cabin|farm|houseboat|static_caravan|garage|garages|shed)$/;
@@ -44,10 +50,10 @@ export function fromWikidata({ claims }) {
 
 /** Writes `about.json`. `extract` is a downloaded map, which saves asking the free service for a big city. */
 export async function addAbout(folder, say, { extract } = {}) {
-  const json = (f) => JSON.parse(readFileSync(join(folder, f), "utf8")), place = json("place.json"), scene = json("scene.json"), facts = json("facts.json"), drawn = standing(scene);
+  const json = (f) => JSON.parse(readFileSync(join(folder, f), "utf8")), place = json("place.json"), scene = json("scene.json"), facts = json("facts.json"), drawn = standing(scene), names = namedIn(folder, place, facts);
   const [lat, lon] = place.center, half = scene.reach / 111320, wide = half / Math.cos((lat * Math.PI) / 180), box = [lat - half, lon - wide, lat + half, lon + wide].map((n) => Number(n.toFixed(5)));
-  const kinds = ['["addr:housenumber"]', '["opening_hours"]', '["fee"]', '["ref:GB:nhle"]', '["HE_ref"]', '["ref:nrhp"]', '["building:material"]'], buildings = {};
-  const homes = new Set(place.private), add = (id, more) => { if (drawn.has(id) && !homes.has(id) && Object.keys(more).length) buildings[id] = { ...buildings[id], ...more }; };
+  const kinds = ['["addr:housenumber"]', '["opening_hours"]', '["fee"]', '["ref:GB:nhle"]', '["HE_ref"]', '["ref:nrhp"]', '["building:material"]'], all = {};
+  const homes = new Set(place.private), add = (id, more) => { if (drawn.has(id) && !homes.has(id) && Object.keys(more).length) all[id] = { ...all[id], ...more }; };
   if (extract) { const [found] = (await import("./extract.mjs")).readExtract(extract, [['way["building"]', 'relation["building"]']], box); for (const e of found) add(`${e.type[0]}${e.id}`, fromMap(e.tags)); }
   else {
     // A big city's addresses are too much for one question.
@@ -58,7 +64,10 @@ export async function addAbout(folder, say, { extract } = {}) {
     }
   }
   const linked = await linkedTo(place, scene, facts);
-  for (const [id, e] of linked) { const w = fromWikidata(e); add(id, { ...w, ...(buildings[id]?.record && { record: buildings[id].record }) }); }
+  for (const [id, e] of linked) { const w = fromWikidata(e); add(id, { ...w, ...(all[id]?.record && { record: all[id].record }) }); }
+  const buildings = withoutHomes(all, names);
+  // The streets are worked out now, while every address is here to read them from.
+  for (const [id, near] of Object.entries(streetsNear(scene, facts, all, names))) buildings[id] = { ...buildings[id], near };
   save(folder, { read: new Date().toISOString().slice(0, 10), buildings, areas: await areasFor(place, scene, facts, buildings) });
   const has = (k) => Object.values(buildings).filter((b) => b[k]).length;
   say(`Building panel: ${has("address")} addresses, ${has("record")} official records, ${has("hours")} with opening hours.`);
@@ -106,10 +115,19 @@ export function insideOf(scene, center, shops) {
 }
 
 const streetOf = (address) => address.replace(/^[\d\s,;–-]+[a-z]?\s+(?=\p{L})/iu, "");
-/** The streets around each building that has a name but no address, nearest first, so a search can tell it from another with the same name. */
-export function streetsNear(scene, facts, buildings, most = 4, reach = 220) {
-  const at = standing(scene), cells = new Map(), near = {}, cell = (v) => Math.floor(v / reach);
-  for (const [id, { address }] of Object.entries(buildings)) if (address && at.has(id)) { const [x, y] = at.get(id), k = `${cell(x)},${cell(y)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push([x, y, streetOf(address)]); }
+/** The street alone, from the address of a building without a name: only words, or a numbered street such as 5th Avenue. Anything else could still hold a house number, so it gives nothing. */
+const onlyStreet = (address) => /^(?:\S*\d\S*\s+)+?(?:[a-z]\s+)?((?:\d+(?:st|nd|rd|th)\s+)?\p{L}\D*)$/iu.exec(address)?.[1];
+/** The streets around each building that has a name but no address, nearest first, so a search can tell it from another with the same name. A building that isn't in `names` gives only its street, and only when another address has the same one. */
+export function streetsNear(scene, facts, buildings, names, most = 4, reach = 220) {
+  const at = standing(scene), cells = new Map(), near = {}, cell = (v) => Math.floor(v / reach), seen = new Map();
+  for (const { address } of Object.values(buildings)) { const s = address && onlyStreet(address); if (s) seen.set(s, (seen.get(s) ?? new Set()).add(address)); }
+  for (const [id, { address }] of Object.entries(buildings)) {
+    if (!address || !at.has(id)) continue;
+    const [x, y] = at.get(id), k = `${cell(x)},${cell(y)}`, only = onlyStreet(address), street = names.has(id) ? streetOf(address) : seen.get(only)?.size > 1 ? only : undefined;
+    if (!street) continue;
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push([x, y, street]);
+  }
   for (const [id, f] of Object.entries(facts)) {
     if (!f.name || buildings[id]?.address || !at.has(id)) continue;
     const [x, y] = at.get(id), around = [];
@@ -120,16 +138,18 @@ export function streetsNear(scene, facts, buildings, most = 4, reach = 220) {
   return near;
 }
 
-/** Everything about each building in one place, cut into the pieces the site downloads. */
-export function piecesOf(folder) {
+/** Everything about each building in one place, cut into the pieces the site downloads. `shaped` lists buildings that a contributor named on a map next to this one. */
+export function piecesOf(folder, shaped = []) {
   const json = (f, none) => (existsSync(join(folder, f)) ? JSON.parse(readFileSync(join(folder, f), "utf8")) : none), about = json("about.json", { buildings: {} }), street = json("street.json", { shops: [] }), facts = json("facts.json", {});
-  const scene = json("scene.json"), near = streetsNear(scene, facts, about.buildings), inside = insideOf(scene, json("place.json").center, street.shops), pieces = Array.from({ length: PIECES }, () => ({})), area = new Map((about.areas ?? []).flatMap((a) => a.in.map((id) => [id, [a.name, a.en].filter(Boolean)])));
-  for (const id of new Set([...Object.keys(about.buildings), ...inside.keys(), ...Object.keys(near), ...area.keys()])) {
-    const b = { ...about.buildings[id] }, own = facts[id]?.name?.toLowerCase();
+  const scene = json("scene.json"), place = json("place.json"), names = namedIn(folder, place, facts).union(new Set(shaped));
+  // From about.buildings, which may still hold addresses that must not be sent, only streets go on.
+  const buildings = withoutHomes(about.buildings, names), near = streetsNear(scene, facts, about.buildings, names), inside = insideOf(scene, place.center, street.shops), pieces = Array.from({ length: PIECES }, () => ({})), area = new Map((about.areas ?? []).flatMap((a) => a.in.map((id) => [id, [a.name, a.en].filter(Boolean)])));
+  for (const id of new Set([...Object.keys(buildings), ...inside.keys(), ...Object.keys(near), ...area.keys()])) {
+    const b = { ...buildings[id] }, own = facts[id]?.name?.toLowerCase();
     // The panel leaves these to Exa, which answers in the visitor's language. Places made earlier may still have some.
     for (const k of ["architect", "style", "heritage", "named", "year", "material", "doubt"]) delete b[k];
     const shops = (inside.get(id) ?? []).filter((s) => s.name.toLowerCase() !== own).sort((x, y) => x.name.localeCompare(y.name)).map(({ name, kind, website }) => tidy({ name, kind, website }));
-    pieces[pieceOf(id)][id] = tidy({ ...b, inside: shops, near: near[id], area: area.get(id), zone: b.hours ? street.timeZone : undefined });
+    pieces[pieceOf(id)][id] = tidy({ ...b, inside: shops, near: b.near ?? near[id], area: area.get(id), zone: b.hours ? street.timeZone : undefined });
   }
   // A park's peaks and waterfalls have a page too.
   for (const [id, { website }] of Object.entries(json("sights.json", { sights: {} }).sights)) pieces[pieceOf(id)][id] = tidy({ website });

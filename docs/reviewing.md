@@ -242,7 +242,7 @@ Don't repeat what the command already did:
 | The pictures in the report | Look once at the sheet, and at a single picture only when something on it looks odd. The command flies the tour, so open Chrome only if it fails, or the change touches the tour or the viewer |
 | Speed | Only for a city or the whole site, never for a building. `npm run review` measures once, and a normal city whose own numbers are well within the limits needs no more. Any other speed test is two runs before and two after, as "Speed" above says |
 | Checks before the push | Skip them if they passed on a `main` from the last hour and the newest `main` merges without conflicts. GitHub runs them again on `main` |
-| Names of private people | Act on one you notice: take out the name and address, and list the home's map id under `"private"` in `place.json`, so a rebuild keeps them out. Don't search the files for them. The command finds phone numbers and email addresses |
+| Names of private people | Act on one you notice: take out the name and address, and list the home's map id under `"private"` in `place.json`, so a rebuild keeps them out. Don't search the files for them. The command finds phone numbers and email addresses. A building without a name never shows its address, so don't count or clean those, and don't hold a merge for them |
 
 Never skip these: reading code before it runs, the automatic checks, and one look at the pictures.
 

@@ -140,7 +140,7 @@ for (const [id, folder] of source) {
   writeFileSync(join(target, "place.json"), JSON.stringify({ ...place, private: undefined, ...(existsSync(join(folder, "christmas.json")) && { merry: true }), landmarks: placeLandmarks(place, drawn, existsSync(join(folder, "sights.json")) ? json(join(folder, "sights.json")).sights : {}), squares, ...(existsSync(join(folder, "rails.json")) && { rails: true }) }));
   // The building panel downloads one small piece of what is known, and never the whole file.
   mkdirSync(join(target, "about"), { recursive: true });
-  piecesOf(folder).forEach((p, i) => writeFileSync(join(target, "about", `${i}.json`), JSON.stringify(p)));
+  piecesOf(folder, Object.values(edits.buildings).filter((b) => b.name).map((b) => b.id)).forEach((p, i) => writeFileSync(join(target, "about", `${i}.json`), JSON.stringify(p)));
   const areaInfo = { id, name: place.name, center: place.center, reach: place.reach, ...(isLink(id) && { link: true, preferred: place.preferred }) };
   if (preview) { areas.push({ ...areaInfo, spots: spots.length }); continue; }
   // A border is sent only where another map is close enough to matter.

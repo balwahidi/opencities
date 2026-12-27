@@ -213,7 +213,7 @@ export function checkRoadFacts({ source, license, read, drives, fits, names, kin
   }
   return bad;
 }
-const ABOUT = ["address", "hours", "entry", "record", "material", "website", "year", "architect", "style", "heritage", "named", "doubt"];
+const ABOUT = ["address", "hours", "entry", "record", "material", "website", "year", "architect", "style", "heritage", "named", "doubt", "near"];
 export function checkAbout({ license, read, names, buildings, areas, stories }) {
   if (license !== "ODbL" || !DAY.test(read ?? "") || !buildings || stories) return ["must be made with npm run about"];
   const bad = Object.entries(names ?? {}).filter(([q, n]) => !/^Q\d+$/.test(q) || !text(n.en, 300)).map(([q]) => `${q} needs a name in English`);
