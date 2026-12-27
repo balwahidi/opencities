@@ -319,8 +319,8 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
   // It begins here, while the map still loads.
   // Asked while the chip has nothing to do yet, so nobody waits for the answer.
   city.pictures.check(renderer);
-  void prepare(city.early);
-  void prepare(city.scene);
+  if (data.hills) renderer.capabilities.getMaxAnisotropy();
+  const preparing = Promise.all([prepare(city.early), prepare(city.scene)]);
   /** The ground of this city, or of the one next to it. */
   const groundAt = (x: number, z: number) => next?.ground(x, z) ?? city.ground(x, z);
   const startAt = initialPose ? viewOf(place, initialPose) : home;
@@ -1192,11 +1192,18 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
     }
     life.signal.throwIfAborted();
     view.addEventListener("webglcontextrestored", () => { city.restore(renderer, wake); next?.restore(); wake(); });
+    // Painting the terrain asks the graphics chip for a picture. Give queued
+    // programs time to finish first, sharing the first frame's wait budget.
+    const deadline = new Promise<void>((resolve) => setTimeout(resolve, PREPARE));
+    if (data.hills) {
+      await Promise.race([preparing, deadline]);
+      life.signal.throwIfAborted();
+    }
     await city.load(renderer, () => { reportError(); wake(); }, breath, prepare);
     await breath();
     life.signal.throwIfAborted();
     // A slow phone gets its picture after this long anyway, even if it then stands still for a moment.
-    await Promise.race([prepare(city.scene), new Promise((r) => setTimeout(r, PREPARE))]);
+    await Promise.race([prepare(city.scene), deadline]);
     life.signal.throwIfAborted();
   } catch (error) {
     dispose();
