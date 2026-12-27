@@ -507,13 +507,17 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
       if (fly) {
         const direction = place.landmarks?.find((stop) => stop.id === b)?.facing;
         const size = all.getSize(new THREE.Vector3()).length();
-        if (direction === undefined) {
+        // In a valley the surrounding ground can sit above the entire model.
+        // Frame individually pickable park models on their own bounds too.
+        const valley = park && mine.some((part) => part.shape);
+        if (direction === undefined && !valley) {
           Object.assign(goal, { x: c.x, z: c.z, distance: Math.min(goal.distance, Math.max(150, size * 2)) });
           framed = framedOn(framed, { foot: all.min.y, middle: c.y, ground: level(c.x, c.z), distance: goal.distance });
         } else {
           // A cliff can hide its own carving. Fit the whole model from its open side.
           const distance = Math.max(80, size * 1.15);
-          Object.assign(goal, { x: c.x, z: c.z, distance, angle: viewAngle(direction), rise: 0.4 });
+          const angle = direction === undefined ? goal.angle : viewAngle(direction);
+          Object.assign(goal, { x: c.x, z: c.z, distance, angle, rise: direction === undefined ? 0.7 : 0.4 });
           const near = park ? Math.min(1, distance / home.distance) : 1;
           framed = { aloft: (c.y - level(c.x, c.z, near)) / near, distance };
         }
