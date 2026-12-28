@@ -140,7 +140,7 @@ export function checkBridge(b, file) {
   return bad;
 }
 
-const MODEL = ["id", "name", "building", "by", "at", "source", "license", "partly", "hollow", "near", "replaces", "houses", "open", "road", "notes", "corners", "faces"];
+const MODEL = ["id", "name", "building", "by", "at", "source", "license", "partly", "hollow", "near", "terrainFit", "replaces", "houses", "open", "road", "notes", "corners", "faces"];
 const OPEN = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "CC-BY-4.0", "ODbL-1.0"], KINDS = ["plain", "windows", "glass", "stone", "bands", "lit"];
 /** The height of a map's lowest ground above its zero. A measured map counts from the sea, so an inland city's is far above it. */
 export function lowestOf(hills) {
@@ -161,7 +161,7 @@ export function checkModel(m, file, { center, reach, outlines, low = 0 }) {
     if (!Array.isArray(m.houses) || !m.houses.length || !m.houses.every((h) => own.includes(h?.building) && Array.isArray(h.outline) && h.outline.length > 2 && h.outline.every(spot))) say("\"houses\" must be a list of houses, each with a \"building\" that this model stands in for and its \"outline\" of [latitude, longitude] corners");
     else if (!m.houses.some((h) => h.building === m.building)) say(`"houses" must include ${m.building}, the model's own building`);
   }
-  for (const k of ["partly", "hollow", "near"]) if (m[k] !== undefined && typeof m[k] !== "boolean") say(`"${k}" must be true or false`);
+  for (const k of ["partly", "hollow", "near", "terrainFit"]) if (m[k] !== undefined && typeof m[k] !== "boolean") say(`"${k}" must be true or false`);
   if (!spot(m.at)) say("needs \"at\", as [latitude, longitude]");
   else if (Math.max(...project(center).to({ lat: m.at[0], lon: m.at[1] }).map(Math.abs)) > reach * 2) say("is outside this map");
   say(link(m.source, "source"));

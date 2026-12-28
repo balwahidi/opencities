@@ -523,6 +523,7 @@ for (const [id, building, at, draw, notes, title] of models) {
     writeFileSync(file, glb(draw(at)));
     await addLandmark(folder, file, {
       id, name, building, by, at, notes,
+      terrainFit: ["siq", "outer-siq", "colonnaded-street"].includes(id),
       open: ["siq", "outer-siq", "colonnaded-street", "temenos-gate"].includes(id),
       hollow: Boolean(title),
       source: "https://github.com/william-wei-zhu/opencities/blob/main/site/scripts/art/petra.mjs",

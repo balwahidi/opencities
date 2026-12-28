@@ -81,8 +81,10 @@ function standing(m, center, ground) {
   const foot = Math.round(10 * (m.road ? m.road.height - 0.2 : ground(spot))), last = [0, 0, 0], all = cornersOf(m), low = m.road ? all.reduce((l, c) => Math.min(l, c[1]), 0) + 3 : 3;
   const corners = all.flatMap(([x, up, y]) => {
     const px = Math.round(x + east), py = Math.round(y + north);
-    // The lowest corners reach down to the ground under them, so nothing floats on a slope.
-    const z = up <= low ? Math.min(foot + up, Math.round(10 * ground([px / 5, py / 5])) - 3) : foot + up;
+    // Models fitted to the terrain already extend below local ground. Their
+    // downhill roofs and ledges can also be below the model's origin.
+    const sink = !m.terrainFit && up <= low;
+    const z = sink ? Math.min(foot + up, Math.round(10 * ground([px / 5, py / 5])) - 3) : foot + up;
     return [px, z, py].map((v, j) => { const d = v - last[j]; last[j] = v; return d; });
   });
   return { name: m.id, id: m.building, ...(m.near && { near: [Math.round(east), Math.round(north)] }), ...((m.road || m.open) && { open: true }), ...(m.hollow && { hollow: true }), ...(m.houses && { houses: housesOf(m, center, foot) }), foot, corners, faces: m.faces };

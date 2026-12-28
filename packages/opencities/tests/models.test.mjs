@@ -21,6 +21,14 @@ const model = { id: "old-hall", name: "Old Hall", building: "w1", by: "someone",
 const map = () => ({ buildings: [block(1, 0, 0, 20), block(2, 30, 0, 10), block(3, 60, 0, 20)], parts: [], ground: [] });
 const build = (models) => buildScene({ center, reach: 1000, kind: "city", map: map(), models });
 
+test("a model fitted to a slope keeps downhill ledges above local ground", () => {
+  const slope = ([x]) => x / 2;
+  const ledge = { ...model, corners: [-100, -40, 0, 0, -80, 0] };
+  const heights = (m) => cornersOf(placeModel(m, center, slope)).map((c) => c[1]);
+  assert.deepEqual(heights({ ...ledge, terrainFit: true }), [60, -20]);
+  assert.deepEqual(heights(ledge), [-3, -20]);
+});
+
 test("contributed models are checked", () => {
   const about = { center, reach: 1000, outlines: new Map([["w1", []], ["n7", []]]) }, check = (change) => checkModel({ ...model, ...change }, "old-hall.json", about).join("; ");
   assert.equal(check({}), "");
