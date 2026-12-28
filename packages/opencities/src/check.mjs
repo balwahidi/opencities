@@ -140,7 +140,7 @@ export function checkBridge(b, file) {
   return bad;
 }
 
-const MODEL = ["id", "name", "building", "by", "at", "source", "license", "partly", "hollow", "near", "replaces", "houses", "open", "road", "notes", "corners", "faces"];
+const MODEL = ["id", "name", "building", "by", "at", "source", "license", "partly", "hollow", "near", "terrainFit", "replaces", "houses", "open", "road", "notes", "corners", "faces"];
 const OPEN = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "CC-BY-4.0", "ODbL-1.0"], KINDS = ["plain", "windows", "glass", "stone", "bands", "lit"];
 /** The height of a map's lowest ground above its zero. A measured map counts from the sea, so an inland city's is far above it. */
 export function lowestOf(hills) {
@@ -161,7 +161,7 @@ export function checkModel(m, file, { center, reach, outlines, low = 0 }) {
     if (!Array.isArray(m.houses) || !m.houses.length || !m.houses.every((h) => own.includes(h?.building) && Array.isArray(h.outline) && h.outline.length > 2 && h.outline.every(spot))) say("\"houses\" must be a list of houses, each with a \"building\" that this model stands in for and its \"outline\" of [latitude, longitude] corners");
     else if (!m.houses.some((h) => h.building === m.building)) say(`"houses" must include ${m.building}, the model's own building`);
   }
-  for (const k of ["partly", "hollow", "near"]) if (m[k] !== undefined && typeof m[k] !== "boolean") say(`"${k}" must be true or false`);
+  for (const k of ["partly", "hollow", "near", "terrainFit"]) if (m[k] !== undefined && typeof m[k] !== "boolean") say(`"${k}" must be true or false`);
   if (!spot(m.at)) say("needs \"at\", as [latitude, longitude]");
   else if (Math.max(...project(center).to({ lat: m.at[0], lon: m.at[1] }).map(Math.abs)) > reach * 2) say("is outside this map");
   say(link(m.source, "source"));
@@ -244,7 +244,7 @@ export function checkAbout({ license, read, names, buildings, areas, stories }) 
 const SPOTS = ["camp", "icefall"];
 /** `named` in `place.json` lists more spots to name in a park, most important first. */
 export const checkNamed = (named) => (Array.isArray(named) ? named : [{}]).filter((n) => !/^n\d+$/.test(n.id ?? "") || !SPOTS.includes(n.kind) || !text(n.name, 60)).map((n) => `"named" ${n.id ?? ""} needs an OpenStreetMap node as "id", a "name", and a "kind": ${SPOTS.join(" or ")}`);
-const LANDMARK = ["id", "name", "names", "also", "wikidata", "shape"], BLOCK = ["ends", "width", "low", "high"];
+const LANDMARK = ["id", "name", "names", "also", "wikidata", "shape", "facing"], BLOCK = ["ends", "width", "low", "high"];
 /** The blocks that make a landmark clickable when the map has no building for it, such as a bridge. */
 const checkBlocks = (shape) => (Array.isArray(shape) && shape.length > 0 && shape.length <= 20 && shape.every((b) => b && Object.keys(b).every((k) => BLOCK.includes(k)) && Array.isArray(b.ends) && b.ends.length === 2 && b.ends.every(spot) && String(b.ends[0]) !== String(b.ends[1]) && b.width > 0 && b.width <= 300 && b.low >= -20 && b.high > b.low && b.high <= 900) ? null : "needs a \"shape\" of 1 to 20 blocks, each with two \"ends\", a \"width\", and \"low\" and \"high\" in meters above the map's zero");
 /** Private homes keep their building and nothing that says who lives there. */
@@ -269,6 +269,7 @@ export function checkLandmarks(landmarks, known) {
     const say = (m) => bad.push(`landmark ${i + 1} (${l?.name ?? l?.id ?? "empty"}) ${m}`), ids = [l?.id, ...(Array.isArray(l?.also) ? l.also : [])];
     if (!text(l?.name, 60)) say("needs a \"name\" of at most 60 letters");
     for (const k of Object.keys(l ?? {})) if (!LANDMARK.includes(k)) say(`has "${k}", which isn't a field we use`);
+    if (l?.facing !== undefined && (!Number.isFinite(l.facing) || l.facing < 0 || l.facing >= 360)) say('needs "facing" in degrees from 0 up to but excluding 360');
     if (l?.also !== undefined && !Array.isArray(l.also)) say("needs a list of map ids in \"also\"");
     if (l?.shape !== undefined && checkBlocks(l.shape)) say(checkBlocks(l.shape));
     if (l?.wikidata !== undefined && !/^Q\d+$/.test(l.wikidata)) say("needs a \"wikidata\" such as Q243");

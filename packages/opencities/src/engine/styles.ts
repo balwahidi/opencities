@@ -153,6 +153,8 @@ export const STYLES: Record<string, Look> = {
   himalaya: { walls: ["#8f897f", "#a39c90", "#7d776e", "#b5aea1", "#94836f", "#c4beb2"], roofs: ["#5f7f96", "#6c8a76", "#8d8f90"], ground: "#8d8479", road: "#a59a8a", green: "#7c7a58", tiles: ["#4f7391", "#5d8570", "#8c5a48", "#7f8487"], wild: "#a9a7a4", conifers: true, country: true, rock: "#6f675d", clear: 30_000 },
   // Brown log and board siding, buff Kaibab limestone and red sandstone, under brown and gray shingles, among pinyon, juniper and ponderosa. The cliffs are red and buff sandstone, limestone and shale.
   "grand-canyon": { walls: ["#6b5644", "#8a7058", "#a8957b", "#7d5f4a", "#b8a78c", "#5f5043"], roofs: ["#7b7168", "#8f8375", "#6a625b"], ground: "#ab9674", road: "#6f6b66", green: "#6b754c", tiles: ["#6f6257", "#7d6a59", "#5f5a55"], wild: "#a88f6e", conifers: true, country: true, rock: "#b27a58", clear: 34_000 },
+  // Dusty rose, ochre and buff sandstone, with sparse dry shrubs in the archaeological valley.
+  petra: { walls: ["#c58f77", "#b77962", "#d2a68a", "#b38a70", "#d9bea0", "#c9b49c"], roofs: ["#cbb9a3", "#b6a18d", "#d8c8b4"], ground: "#c1a186", road: "#83766b", green: "#77794e", wild: "#ad8e73", glass: 0, country: true, rock: "#b97560" },
   // Deep red pressed brick, with buff brick, limestone and gray granite downtown, under silver and white flat roofs, and gray, brown and slate shingles on the houses.
   "st-louis": { walls: ["#8a4a3a", "#9c5a45", "#743f33", "#b89f84", "#b9b3a6", "#a3705a"], roofs: ["#b3b1ac", "#8f8e8b", "#cfccc5"], ground: "#a39d8f", road: "#67676a", green: "#5e7a45", tiles: ["#6b6765", "#7a695c", "#565a5e", "#7d5346"], wild: "#5b7443", glass: 0.3 },
 };

@@ -319,8 +319,8 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
   // It begins here, while the map still loads.
   // Asked while the chip has nothing to do yet, so nobody waits for the answer.
   city.pictures.check(renderer);
-  void prepare(city.early);
-  void prepare(city.scene);
+  if (data.hills) renderer.capabilities.getMaxAnisotropy();
+  const preparing = Promise.all([prepare(city.early), prepare(city.scene)]);
   /** The ground of this city, or of the one next to it. */
   const groundAt = (x: number, z: number) => next?.ground(x, z) ?? city.ground(x, z);
   const startAt = initialPose ? viewOf(place, initialPose) : home;
@@ -423,6 +423,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
     }
     return clear;
   };
+  const viewAngle = (degrees: number) => -degrees * Math.PI / 180;
   /** Where a flight to a stop turns in: in the air, a little away, with a clear view of it. */
   const approach = (stop: Landmark) => {
     const s = parkSights[stop.id], spot = s?.at ?? stop.at;
@@ -430,7 +431,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
     const [x, y] = flat(spot), mine = partsOf(stop), box = mine.reduce((o, m) => o.union(m.box), new THREE.Box3()), c = mine.length ? box.getCenter(new THREE.Vector3()) : new THREE.Vector3(x / 2, city.ground(x / 2, -y / 2), -y / 2);
     const size = mine.length ? box.getSize(new THREE.Vector3()) : new THREE.Vector3(), far = s ? THERE[s.kind] * 2.2 : THERE.building + Math.hypot(size.x, size.z) / 2 + Math.max(230, size.y * 0.9);
     const came = person && Math.hypot(person.at.x - c.x, person.at.z - c.z) > 1 ? Math.atan2(person.at.x - c.x, person.at.z - c.z) : goal.angle;
-    let angle = s ? facing(c.x, c.z, far) : clearView(mine, c, far, came).angle;
+    let angle = s ? facing(c.x, c.z, far) : clearView(mine, c, far, stop.facing === undefined ? came : viewAngle(stop.facing)).angle;
     // A spot where the next city's map takes over ends the flight, just like one past the end of this map.
     const past = (a: number) => { const x = c.x + Math.sin(a) * far, z = c.z + Math.cos(a) * far; return Math.max(Math.abs(x), Math.abs(z)) - place.reach + (next?.keeps(x, z) ?? true ? 0 : 1e6); };
     if (past(angle) > 0) angle = [1, -1, 2, -2, 3].map((k) => angle + (k * Math.PI) / 3).reduce((a, b) => (past(b) < past(a) ? b : a), angle);
@@ -503,8 +504,24 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
       chosenAt = performance.now();
       const all = mine.reduce((o, s) => o.union(s.box), new THREE.Box3()), c = all.getCenter(new THREE.Vector3()), name = edits.buildings[b]?.name ?? facts[b]?.name;
       if (name) chosen = tagAt(name, new THREE.Vector3(c.x, all.max.y + 6, c.z), "#ffffff");
-      if (fly) Object.assign(goal, { x: c.x, z: c.z, distance: Math.min(goal.distance, Math.max(150, all.getSize(new THREE.Vector3()).length() * 2)) });
-      if (fly) framed = framedOn(framed, { foot: all.min.y, middle: c.y, ground: level(c.x, c.z), distance: goal.distance });
+      if (fly) {
+        const direction = place.landmarks?.find((stop) => stop.id === b)?.facing;
+        const size = all.getSize(new THREE.Vector3()).length();
+        // In a valley the surrounding ground can sit above the entire model.
+        // Frame individually pickable park models on their own bounds too.
+        const valley = park && mine.some((part) => part.shape);
+        if (direction === undefined && !valley) {
+          Object.assign(goal, { x: c.x, z: c.z, distance: Math.min(goal.distance, Math.max(150, size * 2)) });
+          framed = framedOn(framed, { foot: all.min.y, middle: c.y, ground: level(c.x, c.z), distance: goal.distance });
+        } else {
+          // A cliff can hide its own carving. Fit the whole model from its open side.
+          const distance = Math.max(80, size * 1.15);
+          const angle = direction === undefined ? goal.angle : viewAngle(direction);
+          Object.assign(goal, { x: c.x, z: c.z, distance, angle, rise: direction === undefined ? 0.7 : 0.4 });
+          const near = park ? Math.min(1, distance / home.distance) : 1;
+          framed = { aloft: (c.y - level(c.x, c.z, near)) / near, distance };
+        }
+      }
       const lat = place.center[0] - c.z / 111320, lon = place.center[1] + c.x / (111320 * Math.cos((place.center[0] * Math.PI) / 180));
       onPick?.({ type: "building", id: b, known: howKnown(b, facts, edits), facts: facts[b] ?? {}, edit: edits.buildings[b], at: [Math.round(lat * 1e6) / 1e6, Math.round(lon * 1e6) / 1e6] }, { tapped });
     } else if (b && named) {
@@ -1179,11 +1196,18 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
     }
     life.signal.throwIfAborted();
     view.addEventListener("webglcontextrestored", () => { city.restore(renderer, wake); next?.restore(); wake(); });
+    // Painting the terrain asks the graphics chip for a picture. Give queued
+    // programs time to finish first, sharing the first frame's wait budget.
+    const deadline = new Promise<void>((resolve) => setTimeout(resolve, PREPARE));
+    if (data.hills) {
+      await Promise.race([preparing, deadline]);
+      life.signal.throwIfAborted();
+    }
     await city.load(renderer, () => { reportError(); wake(); }, breath, prepare);
     await breath();
     life.signal.throwIfAborted();
     // A slow phone gets its picture after this long anyway, even if it then stands still for a moment.
-    await Promise.race([prepare(city.scene), new Promise((r) => setTimeout(r, PREPARE))]);
+    await Promise.race([prepare(city.scene), deadline]);
     life.signal.throwIfAborted();
   } catch (error) {
     dispose();
@@ -1326,7 +1350,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
       const [x, y] = flat(at), distance = s ? (s.kind === "peak" ? 2500 : s.kind === "fall" ? Math.min(2600, Math.max(900, (s.height ?? 0) * 3.2)) : 3200) : 0, mine = solids().filter((o) => o.id === stop.id);
       if (!mine.length) { Object.assign(goal, { x: x / 2, z: -y / 2, distance: distance || 480, ...(s && { angle: facing(x / 2, -y / 2, distance), rise: s.kind === "peak" ? 0.08 : s.kind === "fall" ? 0.16 : 0.4 }) }); return nudge(); }
       const box = mine.reduce((o, m) => o.union(m.box), new THREE.Box3()), size = box.getSize(new THREE.Vector3()).length(), c = box.getCenter(new THREE.Vector3()), far = Math.min(stop.shape ? 2400 : 1300, Math.max(260, size * (stop.shape ? 1.5 : 2.4)));
-      Object.assign(goal, { x: c.x, z: c.z, distance: far, ...clearView(mine, c, far) });
+      Object.assign(goal, { x: c.x, z: c.z, distance: far, ...clearView(mine, c, far, stop.facing === undefined ? undefined : viewAngle(stop.facing)) });
       focusHeight = undefined;
       const near = park ? Math.min(1, far / home.distance) : 1;
       framed = { aloft: (c.y - level(c.x, c.z, near)) / near, distance: far };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import sharp from "sharp";
-import { FURTHEST, qualifies, reachOf, slug } from "../src/builder/places.mjs";
+import { FURTHEST, isPark, qualifies, reachOf, slug } from "../src/builder/places.mjs";
 import { clearHaze, stepFor } from "../src/builder/ground.mjs";
 import { buildScene, halfOf, includeCompleted } from "../src/builder/scene.mjs";
 import { clip, join, landFrom } from "../src/builder/shapes.mjs";
@@ -11,6 +11,15 @@ import { matcher } from "../src/builder/extract.mjs";
 import { shapeBridge } from "../src/builder/bridges.mjs";
 import { meaning } from "../src/engine/gesture.ts";
 import { checkBridge, checkBuilding, checkBusiness, downloadOf } from "../src/check.mjs";
+
+test("Petra National Park is identified by its protected World Heritage boundary", () => {
+  const tags = { boundary: "protected_area", protect_class: "22", historic: "archaeological_site", heritage: "1" };
+  const petra = { ...tags, "ref:whc": "326", wikidata: "Q5788" };
+  assert.ok(isPark({ type: "archaeological_site", extratags: petra }));
+  assert.ok(!isPark({ extratags: tags }));
+  assert.ok(!isPark({ extratags: { ...petra, boundary: undefined } }));
+  assert.ok(!isPark({ extratags: { ...petra, wikidata: "Q1" } }));
+});
 
 test("the size rule", () => {
   assert.ok(qualifies({ name: "A", kind: "city", population: 5000 }).ok);
