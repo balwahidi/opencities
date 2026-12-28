@@ -425,13 +425,26 @@ function canyon(origin, path, width) {
       const base = ground([east + x * 2, north + y * 2]) - floor;
       const point = (d, h) => [x + (east - center[0]) / 2 - sin(angle) * d, base + h, (center[1] - north) / 2 - y - cos(angle) * d];
       const gap = width + noise(x / 16, y / 14) * 3 + Math.max(0, 1 - x / 110) * (path === siq ? 13 : 0);
-      const side = [point(gap, -22)];
+      // The ground can drop away from the path. Bury both edges under the
+      // lower side and close the bottom so the distant mesh has a foundation.
+      const groundAt = (d) => ground([east + 2 * (x - sin(angle) * d), north + 2 * (y + cos(angle) * d)]);
+      const inner = gap - 0.5, outer = gap + 40;
+      const bottom = Math.min(-22, Math.min(groundAt(inner), groundAt(outer)) - floor - base - 8);
+      // Extend the footing past the end caps so simplification cannot leave
+      // a lip of rock overhanging the ground at either mouth.
+      const along = i === 0 ? -2 : i === line.length - 1 ? 2 : 0;
+      const footing = (d) => {
+        const [x, y, z] = point(d, bottom);
+        return [x + cos(angle) * along, y, z - sin(angle) * along];
+      };
+      const side = [footing(inner)];
       for (const fraction of [0, 0.12, 0.2, 0.23, 0.35, 0.49, 0.53, 0.69, 0.82, 0.91, 1]) {
         const erosion = noise(i / 3, fraction * 7, sign) * 3 + 3 * fraction ** 3;
         side.push(point(gap + erosion, high * fraction));
       }
-      side.push(point(gap + 13, high * 0.93), point(gap + 28, high * 0.45), point(gap + 38, -26));
+      side.push(point(gap + 13, high * 0.93), point(gap + 28, high * 0.45), footing(outer));
       if (previous) {
+        s.quad(RED, previous.at(-1), side.at(-1), side[0], previous[0]);
         for (let j = 1; j < side.length; j++) {
           s.quad(beds[j % beds.length], previous[j - 1], side[j - 1], side[j], previous[j]);
         }
